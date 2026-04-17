@@ -85,11 +85,39 @@ These were in the first draft of the spec and got cut before or during implement
 For `group_by='category'` or `'payee'`, positive-amount transactions (refunds) in an expense category **reduce** the category's outflow rather than being counted as inflow. Example: $200 Amazon charge + $50 Amazon refund to "Household" → Household net outflow = $150.
 
 **Not-net scenarios:**
-- **Income transactions** (category in the `Inflow: Ready to Assign`, `Income v1`, or `Income v2` groups) are excluded from `rows` entirely and sum into `inflow_total_milliunits`.
+- **Income transactions** (categories named `Inflow: Ready to Assign` or `Inflow: For Next Month`, regardless of which group they live under) are excluded from `rows` entirely and sum into `inflow_total_milliunits`. See the post-smoke-test adjustment below for why the detection is by category name rather than group name.
 - **Transfers** (any transaction with a non-null `transfer_account_id`) are excluded from both `rows` and `inflow_total`.
 - **For `group_by='month'`** the parent amount is used; splits collapse.
 
 **Sign convention:** final display is outflow-positive (flipped once at the end). A net-refund category shows a negative `total` — intentional.
+
+## Post-smoke-test adjustments
+
+First run of the smoke test against a real YNAB budget surfaced three bugs that unit tests couldn't catch because the fake fixtures happened to match the implementation's (incorrect) assumptions. Fixed in-session on 2026-04-17 before the first commit.
+
+### Income detection by category name, not group name
+
+**What was wrong:** `_income_category_ids` in `tools/forensics.py` matched against category **group** names (`"Inflow: Ready to Assign"`, `"Income v1"`, `"Income v2"`). In real YNAB, `Inflow: Ready to Assign` is the **category** name; it lives under a system-internal group called `Internal Master Category`. So the matcher returned an empty set, no income was excluded, and `spending_summary.inflow_total` was always `$0.00` with income amounts getting rolled into monthly/category rows (which produced negative monthlies after the outflow-positive sign flip).
+
+**Why tests missed it:** the fake-budget fixture in `test_spending_summary_excludes_income` used a group literally named `"Inflow: Ready to Assign"` containing a category named `"Ready to Assign"`. The test passed because the fake matched the (wrong) code.
+
+**Fix:** Match by CATEGORY name via `_INCOME_CATEGORY_NAMES = {"Inflow: Ready to Assign", "Inflow: For Next Month"}`, iterating all categories across all groups. Test fixture updated to match real YNAB structure (group = `"Internal Master Category"`, category = `"Inflow: Ready to Assign"`).
+
+**Lesson:** when writing fakes for external APIs, use at least one real response as the structural ground truth. "Make the fake fit the spec" is not enough if the spec wasn't derived from real data.
+
+### Credit-card / debt accounts are never flagged `below_zero`
+
+**What was wrong:** `project_account_balance` flagged `below_zero: true` whenever `min_balance < 0`. Credit cards (and loan accounts) have naturally negative balances — that's just "you owe this much," not "you've overdrawn." Flagging every credit card as "at risk" in the projection defeats the signal.
+
+**Fix:** Added `_DEBT_ACCOUNT_TYPES = {"creditCard", "lineOfCredit", "mortgage", "autoLoan", "studentLoan", "medicalDebt", "personalLoan", "otherDebt"}` in `tools/forecasting.py`. For accounts of those types, `below_zero` is always `False` and `below_zero_first_date` is always `None` regardless of the projected balance. `min_balance` / `min_balance_milliunits` still report the actual value so the caller can see the trend.
+
+### `get_month_budget` filters `Internal Master Category`, keeps `Credit Card Payments`
+
+**What was wrong:** The month view included entries like `Deferred Income SubCategory` from the system-internal `Internal Master Category` group. Clutter with no user-facing meaning.
+
+**Why not filter ALL system groups (like `list_categories` does)?** `Credit Card Payments` IS user-relevant in a retrospective month view — answers "did I pay my Savor card this month?" Different filter policy for different tool purposes: `list_categories` (for current-month planning) suppresses CC payments; `get_month_budget` (for retrospective review) keeps them.
+
+**Fix:** `_MONTH_VIEW_SKIP_GROUPS = {"Internal Master Category"}` — a deliberately narrow filter.
 
 ## Implementation gotchas worth recording
 

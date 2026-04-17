@@ -67,16 +67,21 @@ def find_last_transactions(
 from formatting import format_currency, parse_date, parse_month
 
 
-_INCOME_GROUP_NAMES = {"Inflow: Ready to Assign", "Income v1", "Income v2"}
+# YNAB stores the ready-to-assign and deferred-income categories under the hidden
+# "Internal Master Category" group (not a group whose name matches), so group-name
+# matching misses them. Match the well-known income CATEGORY names directly.
+_INCOME_CATEGORY_NAMES = {
+	"Inflow: Ready to Assign",
+	"Inflow: For Next Month",   # pre-nYNAB budget convention
+}
 
 
 def _income_category_ids(category_groups: list[dict[str, Any]]) -> set[str]:
 	ids: set[str] = set()
 	for group in category_groups:
-		if group.get("name") in _INCOME_GROUP_NAMES:
-			for cat in group.get("categories", []):
-				if cat.get("id"):
-					ids.add(cat["id"])
+		for cat in group.get("categories", []):
+			if cat.get("name") in _INCOME_CATEGORY_NAMES and cat.get("id"):
+				ids.add(cat["id"])
 	return ids
 
 
@@ -260,6 +265,11 @@ def _attribute_children(tx: dict[str, Any], group_by: str) -> list[tuple[str, in
 from tools._resolve import resolve_account, resolve_category
 
 
+# Groups hidden from the monthly budget view. Keep Credit Card Payments (user-relevant)
+# but drop Internal Master Category (system-internal metadata categories).
+_MONTH_VIEW_SKIP_GROUPS = {"Internal Master Category"}
+
+
 def get_month_budget(
 	ctx: ToolContext,
 	month: str,
@@ -288,6 +298,8 @@ def get_month_budget(
 	cats_out = []
 	for cat in raw.get("categories", []):
 		if cat.get("deleted") or cat.get("hidden"):
+			continue
+		if cat.get("category_group_name") in _MONTH_VIEW_SKIP_GROUPS:
 			continue
 		balance_mu = cat.get("balance") or 0
 		cats_out.append({

@@ -211,11 +211,12 @@ def test_spending_summary_refund_nets_in_category(ctx, fake_client):
 
 
 def test_spending_summary_excludes_income(ctx, fake_client):
-    """Transactions categorised to an income group (e.g. "Inflow: Ready to Assign") appear in inflow_total but are excluded from the spending rows so income doesn't inflate outflow figures."""
+    """Income transactions (category name `Inflow: Ready to Assign`) are routed to inflow_total instead of rows. Matches real YNAB structure: category name is the income marker; group name is the hidden `Internal Master Category`."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [
-        {"name": "Inflow: Ready to Assign", "deleted": False, "hidden": False, "categories": [
-            {"id": "c-inflow", "name": "Ready to Assign", "deleted": False, "hidden": False},
+        # Real YNAB structure: income category lives under the hidden "Internal Master Category" group.
+        {"name": "Internal Master Category", "deleted": False, "hidden": False, "categories": [
+            {"id": "c-inflow", "name": "Inflow: Ready to Assign", "deleted": False, "hidden": False},
         ]},
         {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
             {"id": "c-groc", "name": "Groceries", "deleted": False, "hidden": False},
@@ -223,7 +224,7 @@ def test_spending_summary_excludes_income(ctx, fake_client):
     ])
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
         {"date": "2026-01-05", "amount": 500000, "category_id": "c-inflow",
-         "category_name": "Ready to Assign", "payee_name": "Employer",
+         "category_name": "Inflow: Ready to Assign", "payee_name": "Employer",
          "transfer_account_id": None, "deleted": False, "subtransactions": []},
         {"date": "2026-01-15", "amount": -5000, "category_id": "c-groc",
          "category_name": "Groceries", "payee_name": "Aldi",
@@ -231,7 +232,7 @@ def test_spending_summary_excludes_income(ctx, fake_client):
     ]
     result = spending_summary(ctx, start_date="2026-01-01", end_date="2026-01-31")
     keys = [row["key"] for row in result["rows"]]
-    assert "Ready to Assign" not in keys
+    assert "Inflow: Ready to Assign" not in keys
     assert result["inflow_total_milliunits"] == 500000
     assert result["inflow_total"] == "$500.00"
 
@@ -569,3 +570,26 @@ def test_search_transactions_unresolvable_account(ctx, fake_client):
     )
     assert result["error"]["type"] == "BadInput"
     assert result["error"]["field"] == "account"
+
+
+def test_get_month_budget_skips_internal_master_category_but_keeps_credit_card_payments(ctx, fake_client):
+    """Internal Master Category entries (Deferred Income SubCategory etc.) clutter the month view and are filtered. Credit Card Payments are user-relevant and retained."""
+    from tools.forensics import get_month_budget
+    fake_client.months[("default-budget", "2026-03-01")] = {
+        "month": "2026-03-01", "income": 0, "budgeted": 0, "activity": 0,
+        "to_be_budgeted": 0, "age_of_money": None,
+        "categories": [
+            {"category_group_name": "Everyday", "name": "Groceries", "deleted": False, "hidden": False,
+             "budgeted": 1000, "activity": 0, "balance": 1000},
+            {"category_group_name": "Internal Master Category", "name": "Deferred Income SubCategory",
+             "deleted": False, "hidden": False,
+             "budgeted": 0, "activity": 0, "balance": 0},
+            {"category_group_name": "Credit Card Payments", "name": "Visa", "deleted": False, "hidden": False,
+             "budgeted": 500, "activity": -500, "balance": 0},
+        ],
+    }
+    result = get_month_budget(ctx, month="2026-03")
+    names = [c["name"] for c in result["categories"]]
+    assert "Groceries" in names
+    assert "Visa" in names  # Credit Card Payments preserved
+    assert "Deferred Income SubCategory" not in names  # Internal Master Category filtered

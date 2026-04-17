@@ -14,6 +14,20 @@ from tools._resolve import resolve_account
 from ynab_client import YNABError
 
 
+# Account types where a negative balance is the normal state ("you owe this much"),
+# not an overdraft risk. below_zero is suppressed for these.
+_DEBT_ACCOUNT_TYPES = {
+	"creditCard",
+	"lineOfCredit",
+	"mortgage",
+	"autoLoan",
+	"studentLoan",
+	"medicalDebt",
+	"personalLoan",
+	"otherDebt",
+}
+
+
 def list_scheduled_transactions(
 	ctx: ToolContext,
 	budget_id: str | None = None,
@@ -183,6 +197,10 @@ def project_account_balance(
 	rows = []
 	for aid in projected_ids:
 		a = account_meta[aid]
+		is_debt = a.get("type") in _DEBT_ACCOUNT_TYPES
+		# Debt accounts (credit cards, loans) have a naturally negative balance;
+		# "below_zero" isn't a useful signal for them and would be misleading.
+		below_zero = (not is_debt) and min_balance[aid] < 0
 		rows.append({
 			"account_id": aid,
 			"account_name": a.get("name"),
@@ -193,8 +211,8 @@ def project_account_balance(
 			"min_balance": format_currency(min_balance[aid]),
 			"min_balance_milliunits": min_balance[aid],
 			"min_balance_date": min_date[aid],
-			"below_zero": min_balance[aid] < 0,
-			"below_zero_first_date": below_zero_first[aid],
+			"below_zero": below_zero,
+			"below_zero_first_date": below_zero_first[aid] if below_zero else None,
 			"applied_transaction_count": applied[aid],
 		})
 	rows.sort(key=lambda r: r["account_name"] or "")

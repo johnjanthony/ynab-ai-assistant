@@ -201,3 +201,40 @@ def test_project_account_balance_rejects_bad_through_date(ctx):
 	from tools.forecasting import project_account_balance
 	result = project_account_balance(ctx, through_date="next month")
 	assert result["error"]["type"] == "BadInput"
+
+
+def test_project_account_balance_credit_card_not_flagged_below_zero(ctx, fake_client):
+	"""Credit cards (and other debt-type accounts) have naturally negative balances — owing money, not overdraft. The below_zero flag should suppress for these account types."""
+	from tools.forecasting import project_account_balance
+	today = date.today()
+	through = (today + timedelta(days=30)).isoformat()
+	fake_client.accounts["default-budget"] = [
+		{"id": "a-cc", "name": "Credit Card", "type": "creditCard", "on_budget": True,
+		 "closed": False, "deleted": False, "balance": -50000},
+		{"id": "a-check", "name": "Checking", "type": "checking", "on_budget": True,
+		 "closed": False, "deleted": False, "balance": 10000},
+	]
+	result = project_account_balance(ctx, through_date=through)
+	row_by_name = {r["account_name"]: r for r in result}
+	# Credit card: negative balance is normal, NOT flagged
+	assert row_by_name["Credit Card"]["below_zero"] is False
+	assert row_by_name["Credit Card"]["below_zero_first_date"] is None
+	# But min_balance still reports the actual value
+	assert row_by_name["Credit Card"]["min_balance_milliunits"] == -50000
+	# Checking account with positive balance: also not flagged (not below zero)
+	assert row_by_name["Checking"]["below_zero"] is False
+
+
+def test_project_account_balance_mortgage_not_flagged_below_zero(ctx, fake_client):
+	"""Loan accounts (mortgage, autoLoan, etc.) also have naturally negative balances. Same suppression."""
+	from tools.forecasting import project_account_balance
+	today = date.today()
+	through = (today + timedelta(days=30)).isoformat()
+	fake_client.accounts["default-budget"] = [
+		{"id": "a-mort", "name": "Mortgage", "type": "mortgage", "on_budget": True,
+		 "closed": False, "deleted": False, "balance": -350000000},  # -$350,000
+	]
+	result = project_account_balance(ctx, through_date=through)
+	row = result[0]
+	assert row["below_zero"] is False
+	assert row["below_zero_first_date"] is None

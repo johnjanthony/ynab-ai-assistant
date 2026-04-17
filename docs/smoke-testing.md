@@ -23,9 +23,110 @@ The script itself is intentionally linear: construct a `ToolContext`, then call 
 
 ---
 
+## Phase 0: First-time setup
+
+Do these once per machine. Skip this whole phase on subsequent runs — the Windows user env vars persist and the PAT doesn't need to be regenerated.
+
+### 0.1 YNAB Personal Access Token
+
+1. Open <https://app.ynab.com/settings/developer> in your browser.
+2. If you don't already have a token: click "New Token", enter your YNAB password, copy the token string that appears.
+3. You now have a PAT. It's a long hex string. Treat it like a password.
+
+### 0.2 Set the env vars
+
+Python doesn't read `.env` automatically. Pick one approach:
+
+#### Option A — Windows user env vars (recommended for personal use)
+
+Sets `YNAB_PERSONAL_TOKEN` and `YNAB_DEFAULT_BUDGET_ID` at the Windows user level, so they're available in every new shell, in Claude Code, Claude Desktop, Gemini CLI — anywhere that inherits your environment. No `.env` file to manage, nothing to accidentally commit, no `"env"` block needed in `.mcp.json` later.
+
+PowerShell (run once):
+
+```powershell
+[Environment]::SetEnvironmentVariable("YNAB_PERSONAL_TOKEN", "your_pat_here", "User")
+[Environment]::SetEnvironmentVariable("YNAB_DEFAULT_BUDGET_ID", "last-used", "User")
+
+# Also set for THIS shell so you don't have to reopen:
+$env:YNAB_PERSONAL_TOKEN = "your_pat_here"
+$env:YNAB_DEFAULT_BUDGET_ID = "last-used"
+```
+
+`last-used` is a YNAB API sentinel meaning "the budget I most recently used in the YNAB web app" — avoids needing to hard-code a budget UUID. If you prefer to pin a specific budget, use its UUID from `list_budgets()` output instead; the `id` field, not the `name` field.
+
+GUI alternative: Start → search "environment variables" → "Edit the system environment variables" → Environment Variables button → User variables → New. Add both there.
+
+Verify (in a **new** PowerShell window, to confirm persistence):
+
+```powershell
+echo $env:YNAB_PERSONAL_TOKEN
+echo $env:YNAB_DEFAULT_BUDGET_ID
+```
+
+Both should print their values. If `YNAB_PERSONAL_TOKEN` is blank, the user-level setenv didn't persist — try the GUI route.
+
+To rotate or unset later:
+
+```powershell
+[Environment]::SetEnvironmentVariable("YNAB_PERSONAL_TOKEN", $null, "User")
+```
+
+#### Option B — Session-only env vars
+
+If you'd rather not persist the PAT at the user level (e.g., shared machine), set per-session (you'll re-do this every new shell):
+
+PowerShell:
+
+```powershell
+$env:YNAB_PERSONAL_TOKEN = "your_pat"
+$env:YNAB_DEFAULT_BUDGET_ID = "last-used"
+```
+
+Git Bash:
+
+```bash
+export YNAB_PERSONAL_TOKEN=your_pat
+export YNAB_DEFAULT_BUDGET_ID=last-used
+```
+
+#### Option C — `.env` + `python-dotenv`
+
+Project-local `.env` file. Still gitignored:
+
+```powershell
+cp .env.example .env
+# Edit .env and set YNAB_PERSONAL_TOKEN + YNAB_DEFAULT_BUDGET_ID
+pip install python-dotenv
+python -c "from dotenv import load_dotenv; load_dotenv(); import tests.smoke_test as s; s.main()"
+```
+
+The extra `python-dotenv` bootstrap command is awkward, which is why Option A is the recommendation for a personal tool.
+
+#### Behavior when `YNAB_DEFAULT_BUDGET_ID` is unset
+
+Optional; not a failure. Every tool call without an explicit `budget_id` parameter returns a structured `BadInput` error prompting the LLM to call `list_budgets()` first. The LLM handles this transparently per [SKILL.md](../SKILL.md) Rule 1, at the cost of one extra round-trip per conversation. Setting it (even to `"last-used"`) avoids the extra call.
+
+---
+
 ## Phase 1: Pre-flight checklist
 
-Run these in order; each should succeed before moving on.
+Run these in order; each should succeed before moving on. Everything here is a verification check — no setup side-effects.
+
+### Shell choice
+
+Commands in this document show **PowerShell** as primary (native Windows shell) with **Git Bash** alternatives where the syntax differs. Both work for this project; pick one and stay with it in a given session.
+
+Quick reference for the handful of commands that actually differ between the two:
+
+| Operation | PowerShell | Git Bash |
+| --- | --- | --- |
+| Set env var (session-persistent) | `$env:VAR = "value"` | `export VAR=value` |
+| Inline env var + command | `$env:VAR = "value"; command` | `VAR=value command` |
+| Get last N lines of output | `... \| Select-Object -Last N` | `... \| tail -N` |
+| Copy file | `Copy-Item a b` (or `cp` alias) | `cp a b` |
+| Change directory | `cd c:/path` (works in both) | `cd c:/path` |
+
+Everything else (`python`, `pytest`, `file`, `unix2dos`, `ls`, etc.) is syntactically identical in both shells, so pretend the rest of the commands are shell-agnostic.
 
 ### 1.1 Working directory
 
@@ -52,63 +153,33 @@ Expected tail: `Successfully installed ynab-mcp-0.1.0 ...` (or "Requirement alre
 
 ### 1.4 Unit tests still green
 
+**PowerShell:**
+
+```powershell
+$env:YNAB_PERSONAL_TOKEN = "fake"
+python -m pytest
+```
+
+**Git Bash:**
+
 ```bash
 YNAB_PERSONAL_TOKEN=fake python -m pytest 2>&1 | tail -3
 ```
 
-Expected: `138 passed in X.XXs`. If any fail, STOP and investigate — do not proceed to real-API smoke until unit tests are green.
+Expected summary line near the bottom: `138 passed in X.XXs`. If any fail, STOP and investigate — do not proceed to real-API smoke until unit tests are green.
 
-### 1.5 YNAB Personal Access Token
+### 1.5 Env vars visible to this shell
 
-1. Open <https://app.ynab.com/settings/developer> in your browser.
-2. If you don't already have a token: click "New Token", enter your YNAB password, copy the token string that appears.
-3. You now have a PAT. It's a long hex string. Treat it like a password.
+Confirm the env vars from Phase 0.2 are actually populated in the shell you're about to run the smoke test in:
 
-### 1.6 `.env` file configured
-
-Copy the template and edit:
-
-```bash
-cp .env.example .env
+```powershell
+echo $env:YNAB_PERSONAL_TOKEN
+echo $env:YNAB_DEFAULT_BUDGET_ID
 ```
 
-Edit `.env` and set at minimum:
+Expected: the PAT value (or a prefix you recognize) and `last-used` (or your specific UUID).
 
-```text
-YNAB_PERSONAL_TOKEN=your_pat_string_here
-YNAB_DEFAULT_BUDGET_ID=last-used
-```
-
-The literal string `last-used` is a YNAB API feature meaning "the budget I most recently used in the YNAB web app." This avoids needing to hard-code a budget UUID.
-
-Leave the other env vars at their defaults.
-
-### 1.7 .env loading on Windows Bash
-
-Python doesn't auto-read `.env`. There are three options:
-
-**Option A (simplest): inline env vars on the command line.**
-
-```bash
-YNAB_PERSONAL_TOKEN=your_pat YNAB_DEFAULT_BUDGET_ID=last-used python tests/smoke_test.py
-```
-
-**Option B: export once per shell session.**
-
-```bash
-export YNAB_PERSONAL_TOKEN=your_pat
-export YNAB_DEFAULT_BUDGET_ID=last-used
-python tests/smoke_test.py
-```
-
-**Option C: use `python-dotenv` (if you'd rather not re-export):**
-
-```bash
-pip install python-dotenv
-python -c "from dotenv import load_dotenv; load_dotenv(); import tests.smoke_test as s; s.main()"
-```
-
-Option B is least error-prone across multiple runs.
+If `YNAB_PERSONAL_TOKEN` is blank: either this is a shell window that was open before you ran Phase 0.2 Option A (open a new one), or you used Option B and haven't re-set per-session (re-run Option B), or you used Option C and need the `python-dotenv` wrapper.
 
 ---
 
@@ -116,9 +187,7 @@ Option B is least error-prone across multiple runs.
 
 ### 2.1 Execute
 
-With the env vars exported per Phase 1.7:
-
-```bash
+```powershell
 cd c:/Work/YNAB_mcp
 python tests/smoke_test.py
 ```
@@ -131,7 +200,7 @@ Expected tail: `✅ Smoke test complete.`
 
 Check errors in order of likelihood:
 
-- **`MissingTokenError: YNAB_PERSONAL_TOKEN is not set`** — the env var didn't make it into the Python process. Re-do Phase 1.7.
+- **`MissingTokenError: YNAB_PERSONAL_TOKEN is not set`** — the env var didn't make it into the Python process. If you used Phase 0.2 Option A, open a new PowerShell window (user-scope env vars don't retroactively appear in windows that were already open). Re-verify with `echo $env:YNAB_PERSONAL_TOKEN`.
 - **`InvalidTokenError: YNAB rejected the token`** — the PAT is wrong, expired, or revoked. Regenerate at <https://app.ynab.com/settings/developer>.
 - **`NotFoundError: YNAB resource not found at /budgets`** — rare, but this would mean `/budgets/` as an alias was removed (§13 Open Questions item 1 in the spec). Fix: in `ynab_client.py`, change the constant `YNAB_API_BASE` from `"https://api.ynab.com/v1"` to use `/plans/` paths everywhere. This would be a follow-up implementation task — STOP and let me know.
 - **`UpstreamError ... Unexpected 400`** — YNAB API returning a validation error. Likely means a request param is wrong (e.g., a bad `since_date` format). Check the traceback; file path should point to `ynab_client.py`.
@@ -315,6 +384,19 @@ In your Claude Code workspace — typically at the repo root or at `~/.claude/.m
   "mcpServers": {
     "ynab": {
       "command": "python",
+      "args": ["c:/Work/YNAB_mcp/server.py"]
+    }
+  }
+}
+```
+
+If you used Phase 0.2 Option A (Windows user env vars), Claude Code inherits them automatically and no `"env"` block is needed. If you used Option B or C (session-only or `.env`), add an explicit `"env"` block:
+
+```json
+{
+  "mcpServers": {
+    "ynab": {
+      "command": "python",
       "args": ["c:/Work/YNAB_mcp/server.py"],
       "env": {
         "YNAB_PERSONAL_TOKEN": "your_pat_here",
@@ -357,8 +439,8 @@ Smoke testing is complete when all of the following are true:
 ## Troubleshooting reference (condensed)
 
 | Symptom | Most likely cause | Where to look |
-|---|---|---|
-| `MissingTokenError` at startup | Env var not exported | Phase 1.7 |
+| --- | --- | --- |
+| `MissingTokenError` at startup | Env var not set, or was set in a prior shell window | Phase 0.2 / 1.5 |
 | `InvalidTokenError` on first call | Bad PAT | Regenerate at app.ynab.com |
 | `NotFoundError` on `/budgets` | `/budgets/` alias retired by YNAB | Spec §13 #1; swap to `/plans/` |
 | `RateLimitError` | Too many runs within an hour | Wait 1 hour; client-side tracker is not implemented per design |
