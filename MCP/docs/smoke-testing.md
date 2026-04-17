@@ -10,7 +10,7 @@ Self-contained walkthrough for validating the server against a real YNAB PAT bef
 
 ## Context summary (for fresh sessions)
 
-This project is a personal Python MCP server at `c:/Work/YNAB_mcp/`. 11 read-only tools over the YNAB v1 API. Built 2026-04-16 via the brainstorm → plan → subagent-driven workflow. 138 unit tests pass but those use a `FakeClient` stub; they don't hit real YNAB. This document is the first-time validation against the real API.
+This project is a personal Python MCP server at `c:/Work/YNAB/MCP/`. 11 read-only tools over the YNAB v1 API. Built 2026-04-16 via the brainstorm → plan → subagent-driven workflow. 138 unit tests pass but those use a `FakeClient` stub; they don't hit real YNAB. This document is the first-time validation against the real API.
 
 Key references:
 - **Spec:** `docs/superpowers/specs/2026-04-16-ynab-mcp-forensics-design.md`
@@ -131,7 +131,7 @@ Everything else (`python`, `pytest`, `file`, `unix2dos`, `ls`, etc.) is syntacti
 ### 1.1 Working directory
 
 ```bash
-cd c:/Work/YNAB_mcp
+cd c:/Work/YNAB/MCP
 pwd    # should print the YNAB_mcp path
 ```
 
@@ -188,7 +188,7 @@ If `YNAB_PERSONAL_TOKEN` is blank: either this is a shell window that was open b
 ### 2.1 Execute
 
 ```powershell
-cd c:/Work/YNAB_mcp
+cd c:/Work/YNAB/MCP
 python tests/smoke_test.py
 ```
 
@@ -336,7 +336,7 @@ This is the section where the smoke test does custom introspection. The script c
 
 **Pass criteria:**
 
-- [ ] `path` is an absolute path under `c:/Work/YNAB_mcp/exports/` (created if needed).
+- [ ] `path` is an absolute path under `c:/Work/YNAB/MCP/exports/` (created if needed).
 - [ ] `count` approximately matches your 30-day transaction count.
 - [ ] `truncated` is `false` (you shouldn't have >10,000 transactions in 30 days).
 - [ ] `columns` includes at minimum `date`, `amount`, `amount_milliunits`, `payee_name`, `category_name`, `account_name`, `memo`, `cleared`, `approved`.
@@ -382,7 +382,7 @@ Use the Claude Code CLI to register the server once at user scope so it's availa
 PowerShell:
 
 ```powershell
-claude mcp add ynab --scope user -- python c:/Work/YNAB_mcp/server.py
+claude mcp add ynab --scope user -- python c:/Work/YNAB/MCP/server.py
 ```
 
 The `--` separator tells the CLI that everything after is the command + args for the server (prevents the `c:/...` path from being parsed as a flag).
@@ -395,7 +395,7 @@ Verify:
 claude mcp list
 ```
 
-Expected: `ynab: python c:/Work/YNAB_mcp/server.py - ✓ Connected` (or similar shape, with scope `user`).
+Expected: `ynab: python c:/Work/YNAB/MCP/server.py - ✓ Connected` (or similar shape, with scope `user`).
 
 To remove or re-register later:
 

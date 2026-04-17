@@ -8,3 +8,10 @@ venv/
 .mypy_cache/
 /exports/
 .claude/
+
+# Java / Maven
+target/
+*.class
+*.jar
+!**/winsw/*.exe
+.mvn/

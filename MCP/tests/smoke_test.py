@@ -3,8 +3,8 @@
 Run against a real YNAB Personal Access Token (via .env or env var).
 NOT part of the pytest collection default. Invoke directly:
 
-    cd c:/Work/YNAB_mcp
-    YNAB_PERSONAL_TOKEN=<your-pat> YNAB_DEFAULT_BUDGET_ID=last-used python tests/smoke_test.py
+    cd c:/Work/YNAB/MCP
+    python tests/smoke_test.py
 
 Each tool is called once; the result shape is printed. Read-only, safe
 to run. This is the primary confidence source for the project — unit
