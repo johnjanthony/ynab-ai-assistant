@@ -9,6 +9,7 @@ venv/
 /exports/
 .claude/
 META-INF/
+logs/
 # Java / Maven
 target/
 *.class
