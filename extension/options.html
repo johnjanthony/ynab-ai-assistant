@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>YNAB AI Assistant Options</title>
+    <style>
+        body { font-family: 'Inter', sans-serif; padding: 20px; max-width: 400px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 500; }
+        input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        button { background: #005A9E; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #004C85; }
+    </style>
+</head>
+<body>
+    <h2>Settings</h2>
+    <div class="form-group">
+        <label for="serverPort">Localhost Server Port</label>
+        <input type="number" id="serverPort" value="8765" placeholder="8765">
+    </div>
+    <button id="saveBtn">Save Configuration</button>
+
+    <script src="options.js"></script>
+</body>
+</html>

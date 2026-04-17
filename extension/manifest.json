@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "YNAB AI Assistant",
+  "version": "1.0",
+  "description": "Agentic AI assistant embedded directly into YNAB.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://app.ynab.com/*",
+    "http://localhost:8765/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://app.ynab.com/*"],
+      "js": ["content.js"],
+      "css": ["panel.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "action": {
+    "default_title": "YNAB AI Assistant"
+  }
+}

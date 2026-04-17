@@ -20,7 +20,25 @@ public class ChatController {
 
     @PostMapping("/chat")
     public ChatResponse chat(@RequestBody ChatRequest request) {
-        String reply = chatService.generateResponse(request);
-        return new ChatResponse(reply);
+        try {
+            String reply = chatService.generateResponse(request);
+            return new ChatResponse(reply);
+        } catch (Exception e) {
+            String errorMessage = e.getMessage();
+            Throwable rootCause = e.getCause();
+            while (rootCause != null) {
+                errorMessage = rootCause.getMessage();
+                rootCause = rootCause.getCause();
+            }
+
+            if (errorMessage != null && errorMessage.contains("429")) {
+                return new ChatResponse("⚠️ **API Quota Exceeded:** The AI rate limit has been reached. Please check your Google Cloud API usage or billing details and try again later.");
+            }
+            if (errorMessage != null && errorMessage.contains("400") && errorMessage.contains("API key")) {
+                return new ChatResponse("⚠️ **Invalid API Key:** The configured Google Gemini API key is invalid or missing.");
+            }
+            
+            return new ChatResponse("⚠️ **Server Error:** " + errorMessage);
+        }
     }
 }

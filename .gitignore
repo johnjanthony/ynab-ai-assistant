@@ -15,4 +15,5 @@ target/
 *.class
 *.jar
 !**/winsw/*.exe
+**/winsw/*.xml
 .mvn/
