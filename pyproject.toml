@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ynab-mcp"
+version = "0.1.0"
+description = "Personal YNAB MCP server for spending forensics and cash-flow forecasting"
+requires-python = ">=3.10"
+dependencies = [
+    "fastmcp>=0.2.0",
+    "requests>=2.31.0",
+    "python-dateutil>=2.9.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0", "pytest-asyncio>=0.24.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v"
+asyncio_mode = "auto"
+
+[tool.setuptools]
+py-modules = ["config", "formatting", "frequency", "ynab_client", "server"]
+packages = ["tools"]
