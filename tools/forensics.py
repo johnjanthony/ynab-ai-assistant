@@ -126,7 +126,7 @@ def spending_summary(
 	  start_date, end_date: ISO YYYY-MM-DD. Required unless filter_month is set.
 	  group_by: 'category' | 'payee' | 'month'. Default 'category'.
 	  budget_id: UUID or "last-used"; defaults to YNAB_DEFAULT_BUDGET_ID.
-	  filter_category, filter_payee: optional substring matches (case-insensitive). Scope the aggregation. Note: filter_category matches against the parent transaction's category_name; split transactions have category_name == "Split" and will be dropped even if a subtransaction matches the filter. For category-scoped analysis of splits, use search_transactions or export_transactions instead.
+	  filter_category, filter_payee: optional substring matches (case-insensitive). Scope the aggregation. filter_category matches at the atomic-unit level: for split transactions, only sub-transactions whose category_name matches contribute. filter_payee matches at the parent level (subtransactions inherit parent payee, so the parent-level filter keeps/drops all subs together).
 	  filter_month: YYYY-MM shortcut; overrides start_date/end_date.
 
 	Returns: {group_by, start_date, end_date, rows, grand_total, grand_total_milliunits,
@@ -161,10 +161,10 @@ def spending_summary(
 			continue
 		in_range.append(tx)
 
-	# Apply filter_category / filter_payee substring filters (case-insensitive)
-	if filter_category:
-		fc = filter_category.lower()
-		in_range = [t for t in in_range if (t.get("category_name") or "").lower().find(fc) >= 0]
+	# filter_payee applies at the parent level: subtransactions inherit parent's payee,
+	# so filtering the parent keeps/drops all subs together. filter_category moves
+	# into the per-unit attribution (below) so split parents contribute only their
+	# matching subs instead of being dropped wholesale.
 	if filter_payee:
 		fp = filter_payee.lower()
 		in_range = [t for t in in_range if (t.get("payee_name") or "").lower().find(fp) >= 0]
@@ -181,14 +181,16 @@ def spending_summary(
 		if cat_id in income_ids:
 			inflow_mu += amount
 			continue
-		# Contribution to a group row
+		# Contribution to a group row. filter_category is applied at the
+		# attribution level (not at tx selection) so split parents can
+		# contribute only their matching subtransactions.
 		if group_by == "month":
 			key = (tx.get("date") or "")[:7]
-			units = _attribute_parent(tx, key, "month")
+			units = _attribute_parent(tx, key, "month", filter_category)
 		elif group_by == "payee":
-			units = _attribute_children(tx, group_by)
+			units = _attribute_children(tx, group_by, filter_category)
 		else:  # category
-			units = _attribute_children(tx, group_by)
+			units = _attribute_children(tx, group_by, filter_category)
 
 		for group_key, signed_amount in units:
 			if not group_key:
@@ -233,30 +235,79 @@ def spending_summary(
 	}
 
 
-def _attribute_parent(tx: dict[str, Any], key: str, group_by: str) -> list[tuple[str, int]]:
-	"""For group_by='month': parent amount, single (key, amount) tuple."""
+def _attribute_parent(
+	tx: dict[str, Any],
+	key: str,
+	group_by: str,
+	filter_category: str | None = None,
+) -> list[tuple[str, int]]:
+	"""Single (key, amount) unit for group_by='month'. Splits collapse to
+	parent amount unless filter_category is given, in which case only the
+	sum of matching-subtransaction amounts is returned (so a Target split
+	with $90 groceries + $50 household yields only $90 when filter_category
+	is 'Groceries'). One transaction = one unit = count of 1 in either case."""
+	needle = filter_category.lower() if filter_category else None
+	subs = tx.get("subtransactions") or []
+
+	if subs and tx.get("category_name") == "Split":
+		if needle is None:
+			return [(key, tx.get("amount") or 0)]
+		matching_amount = 0
+		for sub in subs:
+			if sub.get("deleted"):
+				continue
+			if needle in (sub.get("category_name") or "").lower():
+				matching_amount += sub.get("amount") or 0
+		if matching_amount == 0:
+			return []
+		return [(key, matching_amount)]
+
+	# Non-split
+	if needle is not None:
+		parent_cat = tx.get("category_name") or ""
+		if needle not in parent_cat.lower():
+			return []
 	return [(key, tx.get("amount") or 0)]
 
 
-def _attribute_children(tx: dict[str, Any], group_by: str) -> list[tuple[str, int]]:
-	"""For group_by='category' / 'payee': use subtransactions if this is a split,
-	else the parent. Returns list of (key, signed_milliunit_amount) pairs."""
+def _attribute_children(
+	tx: dict[str, Any],
+	group_by: str,
+	filter_category: str | None = None,
+) -> list[tuple[str, int]]:
+	"""Return (key, signed_milliunit_amount) units for a transaction under
+	group_by='category' or 'payee'.
+
+	Splits are expanded to one unit per non-deleted subtransaction. When
+	`filter_category` is provided, only units whose underlying category
+	matches (case-insensitive substring) are emitted — so asking for
+	'Groceries' on a Target split that contains Groceries + Household
+	subtransactions returns only the grocery sub's contribution."""
+	needle = filter_category.lower() if filter_category else None
 	subs = tx.get("subtransactions") or []
+
 	if subs and tx.get("category_name") == "Split":
 		units: list[tuple[str, int]] = []
 		for sub in subs:
 			if sub.get("deleted"):
 				continue
+			sub_cat = sub.get("category_name") or ""
+			if needle and needle not in sub_cat.lower():
+				continue
 			if group_by == "category":
-				k = sub.get("category_name") or ""
+				k = sub_cat
 			else:  # payee
-				# Subtransactions inherit the parent's payee_name
+				# Subtransactions inherit parent's payee_name (per spec).
 				k = tx.get("payee_name") or ""
 			units.append((k, sub.get("amount") or 0))
 		return units
-	# Single non-split
+
+	# Non-split: single parent-level unit
+	parent_cat = tx.get("category_name") or ""
+	if needle and needle not in parent_cat.lower():
+		return []
 	if group_by == "category":
-		k = tx.get("category_name") or ""
+		k = parent_cat
 	else:
 		k = tx.get("payee_name") or ""
 	return [(k, tx.get("amount") or 0)]

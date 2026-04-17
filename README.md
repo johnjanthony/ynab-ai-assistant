@@ -163,8 +163,6 @@ Deliberate scope cuts and undocumented YNAB behavior that affects output in spec
 
 - **Pending card transactions aren't visible.** YNAB's API excludes charges that are pending at the bank but haven't posted yet. A card swipe made today may not appear for 1-2 days. `project_account_balance` starts from YNAB's known balance, which also excludes pending-but-unposted charges; forecasts self-correct once charges post.
 
-- **`spending_summary` with `filter_category` drops split transactions.** Parent transactions with `category_name == "Split"` are filtered out at the scope step, even when a subtransaction matches the filter. For split-scoped category analysis, use `search_transactions` or `export_transactions` with `expand_splits=True` instead. Non-split transactions filter correctly.
-
 - **No live progress updates on long operations.** `find_last_transactions` (widening to 3 years when no 365d hit), `spending_summary` (aggregating thousands of transactions), and `project_account_balance` (projecting many accounts through a far-future date) can take several seconds on large budgets without feedback. Could be added via FastMCP's `ctx.info()` in a follow-up.
 
 - **Per-process TTL cache only.** Cache is in-memory, wiped on server restart. First call after restart pays the full fetch cost (typically a few MB for `/transactions`). Acceptable for a short-lived stdio server; noticeable for long-lived HTTP mode.

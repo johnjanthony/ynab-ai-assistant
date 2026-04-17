@@ -572,6 +572,73 @@ def test_search_transactions_unresolvable_account(ctx, fake_client):
     assert result["error"]["field"] == "account"
 
 
+def test_spending_summary_filter_category_includes_matching_split_subs(ctx, fake_client):
+    """Regression for a real-world Costco undercount: when filter_category matches a subtransaction inside a split, the transaction's matching portion contributes — not zero. Before this fix, Split parents were dropped at the filter step regardless of their subtransactions."""
+    from tools.forensics import spending_summary
+    _set_budget_categories(fake_client, "default-budget", [
+        {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
+            {"id": "c-groc", "name": "Groceries", "deleted": False, "hidden": False},
+            {"id": "c-house", "name": "Household", "deleted": False, "hidden": False},
+        ]},
+    ])
+    fake_client.transactions_by_since[("default-budget", "2026-02-01")] = [
+        # Non-split grocery transaction
+        {"date": "2026-02-05", "amount": -5000, "category_id": "c-groc",
+         "category_name": "Groceries", "payee_name": "Aldi",
+         "transfer_account_id": None, "deleted": False, "subtransactions": []},
+        # Costco-style split: $200 groceries + $50 household (parent $250)
+        {"date": "2026-02-10", "amount": -25000, "category_id": None,
+         "category_name": "Split", "payee_name": "Costco",
+         "transfer_account_id": None, "deleted": False,
+         "subtransactions": [
+             {"amount": -20000, "category_name": "Groceries", "category_id": "c-groc", "deleted": False},
+             {"amount": -5000, "category_name": "Household", "category_id": "c-house", "deleted": False},
+         ]},
+    ]
+    # group_by='category' with filter_category='Groceries': expect $50 Aldi + $200 Costco-groceries = $250
+    result = spending_summary(
+        ctx, start_date="2026-02-01", end_date="2026-02-28",
+        group_by="category", filter_category="Groceries",
+    )
+    totals = {row["key"]: row["total_milliunits"] for row in result["rows"]}
+    assert totals == {"Groceries": 25000}  # $250, outflow-positive
+    # count should be 2 (one non-split + one matching sub of the split)
+    counts = {row["key"]: row["count"] for row in result["rows"]}
+    assert counts == {"Groceries": 2}
+
+
+def test_spending_summary_filter_category_group_by_month_with_splits(ctx, fake_client):
+    """For group_by='month' + filter_category, a split contributes only the SUM of its matching subs (count stays 1 per transaction, so the filter-on vs filter-off count is consistent for the same transaction)."""
+    from tools.forensics import spending_summary
+    _set_budget_categories(fake_client, "default-budget", [
+        {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
+            {"id": "c-groc", "name": "Groceries", "deleted": False, "hidden": False},
+            {"id": "c-house", "name": "Household", "deleted": False, "hidden": False},
+        ]},
+    ])
+    fake_client.transactions_by_since[("default-budget", "2026-02-01")] = [
+        # Aldi $50 groceries (non-split)
+        {"date": "2026-02-05", "amount": -5000, "category_id": "c-groc",
+         "category_name": "Groceries", "payee_name": "Aldi",
+         "transfer_account_id": None, "deleted": False, "subtransactions": []},
+        # Costco split: $200 groceries + $50 household
+        {"date": "2026-02-10", "amount": -25000, "category_id": None,
+         "category_name": "Split", "payee_name": "Costco",
+         "transfer_account_id": None, "deleted": False,
+         "subtransactions": [
+             {"amount": -20000, "category_name": "Groceries", "category_id": "c-groc", "deleted": False},
+             {"amount": -5000, "category_name": "Household", "category_id": "c-house", "deleted": False},
+         ]},
+    ]
+    result = spending_summary(
+        ctx, start_date="2026-02-01", end_date="2026-02-28",
+        group_by="month", filter_category="Groceries",
+    )
+    assert result["rows"] == [
+        {"key": "2026-02", "total": "$25.00", "total_milliunits": 25000, "count": 2},
+    ]
+
+
 def test_get_month_budget_skips_internal_master_category_but_keeps_credit_card_payments(ctx, fake_client):
     """Internal Master Category entries (Deferred Income SubCategory etc.) clutter the month view and are filtered. Credit Card Payments are user-relevant and retained."""
     from tools.forensics import get_month_budget

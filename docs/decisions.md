@@ -119,6 +119,18 @@ First run of the smoke test against a real YNAB budget surfaced three bugs that 
 
 **Fix:** `_MONTH_VIEW_SKIP_GROUPS = {"Internal Master Category"}` — a deliberately narrow filter.
 
+### `spending_summary` filter_category handles split transactions correctly
+
+**What was wrong:** `filter_category` ran as a pre-filter at the parent level, matching against `category_name`. Split transactions have `category_name == "Split"` on the parent, so any split was dropped wholesale even when one of its subtransactions matched the filter. Real-world impact: Costco, Target, etc. splits with a grocery component were invisible to `filter_category="Groceries"` queries — John's Feb 2026 grocery total came back $693 when it should have been $970 (the $277 Costco split was missing).
+
+**Original decision (wrong):** Documented as a known limitation ("use search_transactions or export_transactions for split-scoped category analysis"). Defensible in the spec, wrong in practice — YNAB's whole point is categorizing mixed-basket purchases via splits, so `filter_category` without split awareness misses the most common case.
+
+**Fix:** Moved `filter_category` from a pre-filter into the attribution stage. `_attribute_children` now iterates subtransactions and emits one unit per matching sub (under category/payee grouping). `_attribute_parent` (month grouping) sums matching subs into a single unit so the per-transaction count stays 1 regardless of filter state. `filter_payee` stays at the parent level because subtransactions inherit the parent's payee by spec.
+
+**Why tests missed it the first time:** The split-handling tests in `test_tools_forensics.py` exercised splits WITHOUT `filter_category`, and the filter tests exercised non-splits. No combined-case test covered the actual failure path. Added two new tests (`test_spending_summary_filter_category_includes_matching_split_subs`, `test_spending_summary_filter_category_group_by_month_with_splits`).
+
+**Lesson (reinforcing the earlier income-detection one):** smoke testing against a real budget surfaced what no unit-test combination did. Good unit tests cover the API contract; they can't cover cases you didn't think to write. Keep smoke-testing with real data at each milestone.
+
 ## Implementation gotchas worth recording
 
 ### FastMCP `@mcp.tool(name="...")` works in v2.13.3
