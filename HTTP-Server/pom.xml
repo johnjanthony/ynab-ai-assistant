@@ -49,6 +49,12 @@
             <artifactId>spring-ai-starter-mcp-server</artifactId>
         </dependency>
 
+        <!-- Spring AI — MCP Server WebMVC (SSE transport for Unified CLI connection) -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+        </dependency>
+
         <!-- Spring AI — Google GenAI / Gemini (API-key based, for chat REST endpoint) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
