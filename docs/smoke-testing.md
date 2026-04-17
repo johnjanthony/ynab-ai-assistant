@@ -375,36 +375,32 @@ If any of these are significantly off, flag it. The most likely culprits are:
 
 Once smoke testing passes, configure Claude Code to use the server.
 
-### 5.1 Edit `.mcp.json`
+### 5.1 Register the MCP server at user scope
 
-In your Claude Code workspace — typically at the repo root or at `~/.claude/.mcp.json` — add:
+Use the Claude Code CLI to register the server once at user scope so it's available in every Claude Code workspace, not just `YNAB_mcp/`. The CLI creates/edits the user config for you; no need to hand-author a JSON file.
 
-```json
-{
-  "mcpServers": {
-    "ynab": {
-      "command": "python",
-      "args": ["c:/Work/YNAB_mcp/server.py"]
-    }
-  }
-}
+PowerShell:
+
+```powershell
+claude mcp add ynab --scope user -- python c:/Work/YNAB_mcp/server.py
 ```
 
-If you used Phase 0.2 Option A (Windows user env vars), Claude Code inherits them automatically and no `"env"` block is needed. If you used Option B or C (session-only or `.env`), add an explicit `"env"` block:
+The `--` separator tells the CLI that everything after is the command + args for the server (prevents the `c:/...` path from being parsed as a flag).
 
-```json
-{
-  "mcpServers": {
-    "ynab": {
-      "command": "python",
-      "args": ["c:/Work/YNAB_mcp/server.py"],
-      "env": {
-        "YNAB_PERSONAL_TOKEN": "your_pat_here",
-        "YNAB_DEFAULT_BUDGET_ID": "last-used"
-      }
-    }
-  }
-}
+Because Phase 0.2 Option A set your `YNAB_PERSONAL_TOKEN` and `YNAB_DEFAULT_BUDGET_ID` at the Windows user level, Claude Code inherits them automatically — no `-e KEY=VALUE` flags needed in the command.
+
+Verify:
+
+```powershell
+claude mcp list
+```
+
+Expected: `ynab: python c:/Work/YNAB_mcp/server.py - ✓ Connected` (or similar shape, with scope `user`).
+
+To remove or re-register later:
+
+```powershell
+claude mcp remove ynab --scope user
 ```
 
 ### 5.2 Restart Claude Code
