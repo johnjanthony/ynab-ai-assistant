@@ -199,7 +199,8 @@ def spending_summary(
 			row["count"] += 1
 			grand_mu += signed_amount
 
-	# Flip signs for display (outflow-positive); sort
+	# Flip signs for display: YNAB stores outflows as negative milliunits,
+	# but callers expect outflow-positive (spend $10 → show $10, not -$10).
 	out_rows = []
 	for key, row in rows.items():
 		display_mu = -row["total_milliunits"]

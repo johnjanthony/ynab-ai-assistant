@@ -69,6 +69,7 @@ def _build_rows(
 		if d < start or d > end:
 			continue
 		subs = tx.get("subtransactions") or []
+		# YNAB marks a split parent with category_name=="Split"; subtransactions carry the real categories.
 		if expand_splits and subs and tx.get("category_name") == "Split":
 			for sub in subs:
 				if sub.get("deleted"):
@@ -112,7 +113,7 @@ def _write_csv(path: Path, columns: list[str], rows: list[dict[str, Any]]) -> No
 		writer = csv.DictWriter(fh, fieldnames=columns, lineterminator="\r\n")
 		writer.writeheader()
 		for row in rows:
-			# Booleans: lowercase true/false per spec §6.11
+			# CSV has no bool type; emit lowercase true/false for interoperability with pandas/Excel
 			serialized = {}
 			for col in columns:
 				v = row.get(col)

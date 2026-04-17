@@ -1,8 +1,8 @@
 """Thin typed HTTP client over the YNAB v1 REST API.
 
 Owns the requests.Session (with Bearer auth), translates HTTP failures
-into typed exceptions, and unwraps the `data` envelope. TTL cache is
-added in Task 6; retry/backoff in Task 7.
+into typed exceptions, and unwraps the `data` envelope. Includes a
+per-key TTL cache and exponential-backoff retry on 429/5xx responses.
 """
 
 from __future__ import annotations
@@ -78,6 +78,8 @@ class YNABClient:
 		except ValueError:
 			pass
 
+		# Error checks ordered specificity-first: 401/404/429 before the generic 5xx/non-2xx catch,
+		# so more-specific exceptions are never swallowed by the UpstreamError fallback.
 		status = response.status_code
 		if status == 401:
 			raise InvalidTokenError(f"YNAB rejected the token: {_ynab_detail(body) or 'unauthorized'}")
@@ -119,6 +121,7 @@ class YNABClient:
 			if retry_after:
 				try:
 					delay = float(retry_after)
+					# Respect the server's stated wait time exactly; jitter would only shorten it, which defeats the purpose.
 				except ValueError:
 					delay = 2 ** attempt
 			else:

@@ -155,7 +155,8 @@ def project_account_balance(
 				continue
 			events.append((occ, sch))
 
-	# Apply events in chronological order
+	# Sort chronologically so min_balance and below_zero_first_date reflect the
+	# earliest actual crossing, not whichever event happens to be processed first.
 	events.sort(key=lambda ev: ev[0])
 	for occ, sch in events:
 		amount = sch.get("amount") or 0
@@ -171,7 +172,7 @@ def project_account_balance(
 			if balances[acct] < 0 and below_zero_first[acct] is None:
 				below_zero_first[acct] = iso
 		if xfer in projected_ids:
-			balances[xfer] += -amount
+			balances[xfer] += -amount  # double-entry: source account loses `amount`, so transfer target gains the opposite sign
 			applied[xfer] += 1
 			if balances[xfer] < min_balance[xfer]:
 				min_balance[xfer] = balances[xfer]

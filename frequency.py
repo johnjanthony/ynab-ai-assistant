@@ -77,7 +77,7 @@ def _expand_fixed_months(start: date, end: date, step_months: int) -> list[date]
 	occurrences: list[date] = []
 	i = 0
 	while True:
-		target = start + relativedelta(months=step_months * i)
+		target = start + relativedelta(months=step_months * i)  # anchor to start, not chained, to avoid day-of-month drift after Feb clamp
 		if target > end:
 			break
 		occurrences.append(target)

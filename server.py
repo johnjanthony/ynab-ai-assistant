@@ -56,6 +56,8 @@ def _make_context() -> ToolContext:
 _ctx = _make_context()
 
 
+# Tool wrappers are underscore-prefixed to avoid shadowing the imported business-logic functions
+# that share the same bare name (e.g., list_budgets from tools/).
 @mcp.tool(name="list_budgets")
 def _list_budgets() -> Any:
 	"""Return all budgets the server can see. Call once per session when you don't know the budget_id."""
