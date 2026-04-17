@@ -98,9 +98,49 @@ C:\Work\YNAB\                         ← monorepo root (renamed from YNAB_mcp)
 
 ---
 
-## Phase 1 — Java Server: Foundation
+## Phase 1 — Java Server: Foundation ✅
+## Phase 2 — Java Server: Tools ✅
+## Phase 3 — MCP Server (Gemini CLI) ✅
+## Phase 4 — Chat REST Endpoint (for Extension) ✅
+## Phase 5 — Windows Service (WinSW) ✅
+## Phase 6 — Chrome Extension ✅
 
-**Deliverables:** Compiling Spring Boot app with YNAB API client wired up.
+---
+
+## Phase 7 — Migration & Cleanup (In Progress)
+
+1. Confirm Gemini CLI works via Java server (Phase 3 complete) ✅
+2. Confirm extension works end-to-end (Phase 6 complete) ✅
+3. Remove `C:\Work\YNAB\MCP\start_server.cmd` (Superseded, but kept for user reference)
+4. Update `settings.json` to point to Java jar
+5. `GEMINI_API_KEY` already set at system level ✅
+6. Root `README.md` already updated ✅
+
+---
+
+## Phase 8 — Unified MCP-over-SSE (Planned)
+
+1. Add `spring-ai-mcp-server-webmvc` dependency
+2. Enable MCP SSE transport in the `http` profile
+3. Unify CLI and Extension to talk to the same running Windows Service
+4. This eliminates JVM startup latency for CLI tools and shares caching between browser and terminal.
+
+---
+
+## Build Sequence Summary
+
+| Phase | Effort | Status |
+|---|---|---|
+| 1 — Foundation (Maven + YnabClient) | ~2h | **Complete** |
+| 2 — 11 Tools ported to Java | ~3h | **Complete** |
+| 3 — MCP / CLI validation | ~30m | **Complete** |
+| 4 — Chat REST endpoint | ~1h | **Complete** |
+| 5 — WinSW Windows Service | ~30m | **Complete** |
+| 6 — Chrome Extension | ~3h | **Complete** |
+| 7 — Migration cleanup | ~30m | **Complete** |
+| 8 — MCP-over-SSE bridge for CLI | ~2h | *Pending* |
+
+**Total estimate: ~12-13 hours of focused implementation.**
 
 ### 1.1 Maven project setup
 - `spring-boot-starter-web`

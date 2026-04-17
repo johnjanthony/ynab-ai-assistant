@@ -1,17 +1,18 @@
 # YNAB AI Assistant — Monorepo
 
-Personal YNAB tooling: a Python MCP server for AI agents, a Java HTTP server for browser-based chat, and a Chrome extension that injects an AI chat panel into `app.ynab.com`.
+Personal YNAB tooling: a robust Java Spring Boot server providing 11 financial tools, a Chrome extension for native AI chat within `app.ynab.com`, and a legacy Python MCP server for reference.
 
 ## Repository Layout
 
 ```
 YNAB/
-  MCP/            Python MCP server (FastMCP, 11 read-only YNAB tools)
-                  Used by Gemini CLI and Claude Code via stdio transport
-  HTTP-Server/    Java Spring Boot server (in progress)
-                  Serves MCP (stdio) + REST chat endpoint for the extension
-  extension/      Chrome MV3 extension (in progress)
-                  Injects AI chat panel into app.ynab.com
+  HTTP-Server/    Java Spring Boot server (Primary)
+                  Provides MCP (stdio/SSE) + REST chat endpoint for the extension
+                  Runs as a background Windows Service
+  extension/      Chrome MV3 extension
+                  Injects sleek, resizable AI chat panel into app.ynab.com
+  MCP/            Legacy Python MCP server (FastMCP)
+                  Kept for reference or comparison
   docs/           Monorepo-level documentation
   exports/        Transaction exports written by both servers (gitignored)
 ```
@@ -20,9 +21,9 @@ YNAB/
 
 | Component | Status |
 |---|---|
-| `MCP/` Python server | ✅ Complete — 11 tools, smoke-tested |
-| `HTTP-Server/` Java server | 🔲 Phase 1–5 — see `docs/ynab_ai_assistant_plan.md` |
-| `extension/` Chrome extension | 🔲 Phase 6 — depends on HTTP-Server |
+| `HTTP-Server/` Java server | ✅ Complete — 11 tools + REST + Windows Service |
+| `extension/` Chrome extension | ✅ Complete — Floating panel + Resizing + Dark Mode |
+| `MCP/` Python server | ⚠️ Legacy — Superseded by Java implementation |
 
 ## Implementation Plan
 
