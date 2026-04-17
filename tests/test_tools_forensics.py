@@ -10,6 +10,7 @@ def _days_ago(n: int) -> str:
 
 
 def test_find_last_transactions_matches_payee(ctx, fake_client):
+    """find_last_transactions performs a case-insensitive substring match on payee_name so users can search with partial names like "chipotle"."""
     from tools.forensics import find_last_transactions
     since_365 = (date.today() - timedelta(days=365)).isoformat()
     fake_client.transactions_by_since[("default-budget", since_365)] = [
@@ -26,6 +27,7 @@ def test_find_last_transactions_matches_payee(ctx, fake_client):
 
 
 def test_find_last_transactions_matches_memo(ctx, fake_client):
+    """Memo text is included in the search scope so transactions like a "cat food - weekly" purchase at Target can be found by memo keyword."""
     from tools.forensics import find_last_transactions
     since_365 = (date.today() - timedelta(days=365)).isoformat()
     fake_client.transactions_by_since[("default-budget", since_365)] = [
@@ -39,6 +41,7 @@ def test_find_last_transactions_matches_memo(ctx, fake_client):
 
 
 def test_find_last_transactions_matches_category(ctx, fake_client):
+    """Category name is included in the search scope, allowing queries like "cat food" to match a category named "Cat Food" even when payee and memo differ."""
     from tools.forensics import find_last_transactions
     since_365 = (date.today() - timedelta(days=365)).isoformat()
     fake_client.transactions_by_since[("default-budget", since_365)] = [
@@ -51,6 +54,7 @@ def test_find_last_transactions_matches_category(ctx, fake_client):
 
 
 def test_find_last_transactions_sorts_desc_by_date(ctx, fake_client):
+    """Results are returned newest-first so the most recent matching transaction appears at index 0 without the caller needing to sort."""
     from tools.forensics import find_last_transactions
     since_365 = (date.today() - timedelta(days=365)).isoformat()
     fake_client.transactions_by_since[("default-budget", since_365)] = [
@@ -70,6 +74,7 @@ def test_find_last_transactions_sorts_desc_by_date(ctx, fake_client):
 
 
 def test_find_last_transactions_limits(ctx, fake_client):
+    """The limit parameter caps the number of results returned, preventing the LLM context from being flooded by a high-volume payee."""
     from tools.forensics import find_last_transactions
     since_365 = (date.today() - timedelta(days=365)).isoformat()
     fake_client.transactions_by_since[("default-budget", since_365)] = [
@@ -83,6 +88,7 @@ def test_find_last_transactions_limits(ctx, fake_client):
 
 
 def test_find_last_transactions_widens_to_3_years_on_no_match(ctx, fake_client):
+    """When the default 1-year window finds nothing, the search automatically widens to 3 years to surface infrequent or old transactions."""
     from tools.forensics import find_last_transactions
     since_365 = (date.today() - timedelta(days=365)).isoformat()
     since_3y = (date.today() - timedelta(days=365 * 3)).isoformat()
@@ -97,6 +103,7 @@ def test_find_last_transactions_widens_to_3_years_on_no_match(ctx, fake_client):
 
 
 def test_find_last_transactions_empty_when_no_match_ever(ctx, fake_client):
+    """When neither the 1-year nor 3-year window contains a matching transaction, an empty list is returned rather than an error."""
     from tools.forensics import find_last_transactions
     # both windows empty -> return []
     result = find_last_transactions(ctx, query="never happened")
@@ -104,12 +111,14 @@ def test_find_last_transactions_empty_when_no_match_ever(ctx, fake_client):
 
 
 def test_find_last_transactions_rejects_empty_query(ctx, fake_client):
+    """An empty query string is rejected with a BadInput error — an empty search would match everything and is almost certainly a mistake."""
     from tools.forensics import find_last_transactions
     result = find_last_transactions(ctx, query="")
     assert result["error"]["type"] == "BadInput"
 
 
 def test_find_last_transactions_rejects_bad_limit(ctx, fake_client):
+    """Limit values outside the valid range (1–50) are rejected with BadInput to prevent zero-result or excessively large responses."""
     from tools.forensics import find_last_transactions
     result = find_last_transactions(ctx, query="x", limit=0)
     assert result["error"]["type"] == "BadInput"
@@ -127,6 +136,7 @@ def _set_budget_categories(fake_client, budget_id, groups):
 
 
 def test_spending_summary_groups_by_category(ctx, fake_client):
+    """spending_summary aggregates transaction amounts by category and returns per-category outflow totals plus a grand total — the primary use case for monthly budget review."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [
         {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
@@ -157,6 +167,7 @@ def test_spending_summary_groups_by_category(ctx, fake_client):
 
 
 def test_spending_summary_uses_subtransactions_for_splits(ctx, fake_client):
+    """For split transactions the parent is ignored and each subtransaction is attributed to its own category — ensuring per-category totals are accurate even when a single purchase spans multiple budgets."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [
         {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
@@ -179,6 +190,7 @@ def test_spending_summary_uses_subtransactions_for_splits(ctx, fake_client):
 
 
 def test_spending_summary_refund_nets_in_category(ctx, fake_client):
+    """Net-by-category rule: a positive-amount (refund) transaction in an expense category reduces that category's outflow rather than being counted as inflow. $200 charge + $50 refund to Household → $150 Household outflow."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [
         {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
@@ -199,6 +211,7 @@ def test_spending_summary_refund_nets_in_category(ctx, fake_client):
 
 
 def test_spending_summary_excludes_income(ctx, fake_client):
+    """Transactions categorised to an income group (e.g. "Inflow: Ready to Assign") appear in inflow_total but are excluded from the spending rows so income doesn't inflate outflow figures."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [
         {"name": "Inflow: Ready to Assign", "deleted": False, "hidden": False, "categories": [
@@ -224,6 +237,7 @@ def test_spending_summary_excludes_income(ctx, fake_client):
 
 
 def test_spending_summary_excludes_transfers(ctx, fake_client):
+    """Transfer transactions (with transfer_account_id set) are excluded from both category rows and inflow_total — they are internal moves between accounts, not spending or income."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [])
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
@@ -237,6 +251,7 @@ def test_spending_summary_excludes_transfers(ctx, fake_client):
 
 
 def test_spending_summary_group_by_month(ctx, fake_client):
+    """group_by="month" pivots the summary to show total spending per calendar month, enabling trend analysis across a date range."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [
         {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
@@ -264,6 +279,7 @@ def test_spending_summary_group_by_month(ctx, fake_client):
 
 
 def test_spending_summary_filter_month_shortcut(ctx, fake_client):
+    """Passing filter_month as a YYYY-MM shortcut automatically derives start_date and end_date as the first and last day of that month."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [
         {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
@@ -281,6 +297,7 @@ def test_spending_summary_filter_month_shortcut(ctx, fake_client):
 
 
 def test_spending_summary_uncategorized_bucket(ctx, fake_client):
+    """Transactions with no category are collected into an "(Uncategorized)" bucket rather than being silently dropped, so the grand total stays accurate."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [])
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
@@ -294,12 +311,14 @@ def test_spending_summary_uncategorized_bucket(ctx, fake_client):
 
 
 def test_spending_summary_bad_group_by(ctx):
+    """An unrecognised group_by value is rejected with BadInput rather than silently defaulting to category grouping."""
     from tools.forensics import spending_summary
     result = spending_summary(ctx, start_date="2026-01-01", end_date="2026-01-31", group_by="weirdly")
     assert result["error"]["type"] == "BadInput"
 
 
 def test_spending_summary_payee_grouping_uses_parent_payee_for_splits(ctx, fake_client):
+    """When grouping by payee, all subtransactions of a split inherit the parent transaction's payee_name — the parent's payee always wins over any subtransaction-level payee field."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [])
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
@@ -319,6 +338,7 @@ def test_spending_summary_payee_grouping_uses_parent_payee_for_splits(ctx, fake_
 
 
 def test_spending_summary_no_payee_bucket(ctx, fake_client):
+    """Transactions with no payee name are grouped under a "(No Payee)" bucket when grouping by payee, preventing silent omission."""
     from tools.forensics import spending_summary
     _set_budget_categories(fake_client, "default-budget", [])
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
@@ -332,6 +352,7 @@ def test_spending_summary_no_payee_bucket(ctx, fake_client):
 
 
 def test_get_month_budget_returns_formatted_view(ctx, fake_client):
+    """get_month_budget() formats all monetary fields as currency strings, preserves age_of_money as an integer, and annotates categories with an overdrawn flag for quick triage."""
     from tools.forensics import get_month_budget
     fake_client.months[("default-budget", "2026-03-01")] = {
         "month": "2026-03-01",
@@ -359,6 +380,7 @@ def test_get_month_budget_returns_formatted_view(ctx, fake_client):
 
 
 def test_get_month_budget_accepts_current(ctx, fake_client):
+    """The sentinel value "current" is forwarded to the YNAB API and returns this month's budget data, so callers don't need to know today's date."""
     from tools.forensics import get_month_budget
     fake_client.months[("default-budget", "current")] = {
         "month": "2026-04-01",
@@ -370,12 +392,14 @@ def test_get_month_budget_accepts_current(ctx, fake_client):
 
 
 def test_get_month_budget_invalid_format(ctx):
+    """A free-text month like "March 2026" is rejected with BadInput rather than forwarded to the API, catching the error before it reaches the network."""
     from tools.forensics import get_month_budget
     result = get_month_budget(ctx, month="March 2026")
     assert result["error"]["type"] == "BadInput"
 
 
 def test_get_month_budget_not_found(ctx, fake_client):
+    """Requesting a month that has no YNAB budget data (e.g. far in the past) returns a NotFound error so the LLM can tell the user no data exists for that period."""
     from tools.forensics import get_month_budget
     # No month payload configured -> FakeClient.get_month raises NotFoundError
     result = get_month_budget(ctx, month="1990-01")
@@ -383,6 +407,7 @@ def test_get_month_budget_not_found(ctx, fake_client):
 
 
 def test_get_month_budget_skips_deleted_and_hidden_categories(ctx, fake_client):
+    """Deleted and hidden categories are stripped from the month budget view so only budget-relevant categories are shown to the user."""
     from tools.forensics import get_month_budget
     fake_client.months[("default-budget", "2026-03-01")] = {
         "month": "2026-03-01", "income": 0, "budgeted": 0, "activity": 0,
@@ -402,6 +427,7 @@ def test_get_month_budget_skips_deleted_and_hidden_categories(ctx, fake_client):
 
 
 def test_search_transactions_full_endpoint_no_filters(ctx, fake_client):
+    """With no account or category filter, search_transactions fetches from the full-budget endpoint and returns all transactions in the date range."""
     from tools.forensics import search_transactions
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
         {"date": "2026-01-15", "amount": -4250, "payee_name": "Chipotle", "memo": None,
@@ -414,6 +440,7 @@ def test_search_transactions_full_endpoint_no_filters(ctx, fake_client):
 
 
 def test_search_transactions_routes_by_account(ctx, fake_client):
+    """When an account filter is provided, search_transactions uses the per-account endpoint rather than the full-budget endpoint, proving the routing logic is correct."""
     from tools.forensics import search_transactions
     fake_client.accounts["default-budget"] = [
         {"id": "a-credit", "name": "Credit", "closed": False, "deleted": False},
@@ -439,6 +466,7 @@ def test_search_transactions_routes_by_account(ctx, fake_client):
 
 
 def test_search_transactions_routes_by_category_when_no_account(ctx, fake_client):
+    """When a category filter is provided without an account filter, search_transactions uses the per-category endpoint for efficiency instead of pulling all transactions."""
     from tools.forensics import search_transactions
     fake_client.category_groups["default-budget"] = [
         {"name": "Everyday", "deleted": False, "hidden": False, "categories": [
@@ -457,6 +485,7 @@ def test_search_transactions_routes_by_category_when_no_account(ctx, fake_client
 
 
 def test_search_transactions_query_filters_payee_or_memo(ctx, fake_client):
+    """A text query filters results by case-insensitive substring match on payee_name or memo, so "amazon" finds Amazon purchases but not unrelated transactions."""
     from tools.forensics import search_transactions
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
         {"date": "2026-01-05", "amount": -100, "payee_name": "Aldi", "memo": None,
@@ -473,6 +502,7 @@ def test_search_transactions_query_filters_payee_or_memo(ctx, fake_client):
 
 
 def test_search_transactions_min_max_amount_magnitude(ctx, fake_client):
+    """min_amount and max_amount filter by the absolute dollar magnitude of each transaction, so "$10 to $100" filters out both tiny ($5) and large ($150) amounts regardless of sign."""
     from tools.forensics import search_transactions
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
         {"date": "2026-01-05", "amount": -12000, "payee_name": "A", "memo": None,
@@ -493,6 +523,7 @@ def test_search_transactions_min_max_amount_magnitude(ctx, fake_client):
 
 
 def test_search_transactions_end_date_client_filtered(ctx, fake_client):
+    """Transactions after end_date are filtered out client-side (the YNAB API only takes a since_date, not a through_date), ensuring the date range is honoured precisely."""
     from tools.forensics import search_transactions
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
         {"date": "2026-01-05", "amount": -1000, "payee_name": "In range", "memo": None,
@@ -508,6 +539,7 @@ def test_search_transactions_end_date_client_filtered(ctx, fake_client):
 
 
 def test_search_transactions_limit(ctx, fake_client):
+    """The limit parameter caps the result set size, preventing large transaction volumes from overwhelming the LLM context window."""
     from tools.forensics import search_transactions
     fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
         {"date": f"2026-01-{i:02d}", "amount": -100, "payee_name": "X", "memo": None,
@@ -520,12 +552,14 @@ def test_search_transactions_limit(ctx, fake_client):
 
 
 def test_search_transactions_rejects_bad_limit(ctx):
+    """A limit above the maximum allowed value (200) is rejected with BadInput to prevent runaway memory use."""
     from tools.forensics import search_transactions
     result = search_transactions(ctx, start_date="2026-01-01", end_date="2026-01-31", limit=201)
     assert result["error"]["type"] == "BadInput"
 
 
 def test_search_transactions_unresolvable_account(ctx, fake_client):
+    """When the account argument cannot be resolved to a known account, a structured BadInput error is returned with the field name set to "account" so the LLM can prompt for a valid choice."""
     from tools.forensics import search_transactions
     fake_client.accounts["default-budget"] = [
         {"id": "a1", "name": "Checking", "closed": False, "deleted": False},

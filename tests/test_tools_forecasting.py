@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 
 def test_list_scheduled_transactions_weekly_expands(ctx, fake_client):
+	"""A weekly scheduled transaction is expanded into individual occurrences within the days_ahead window, each with the correct date, formatted amount, and frequency label."""
 	from tools.forecasting import list_scheduled_transactions
 	today = date.today()
 	date_next = (today + timedelta(days=1)).isoformat()
@@ -22,6 +23,7 @@ def test_list_scheduled_transactions_weekly_expands(ctx, fake_client):
 
 
 def test_list_scheduled_transactions_skips_deleted(ctx, fake_client):
+	"""Deleted scheduled transactions are omitted from the forecast even when their date_next falls within the window — soft-deleted records must not appear."""
 	from tools.forecasting import list_scheduled_transactions
 	today = date.today()
 	future = (today + timedelta(days=5)).isoformat()
@@ -45,6 +47,7 @@ def test_list_scheduled_transactions_skips_deleted(ctx, fake_client):
 
 
 def test_list_scheduled_transactions_sorted_ascending(ctx, fake_client):
+	"""Results are sorted chronologically (earliest first) regardless of the order the API returns them, so the caller sees the most imminent transaction first."""
 	from tools.forecasting import list_scheduled_transactions
 	today = date.today()
 	a = (today + timedelta(days=3)).isoformat()
@@ -67,6 +70,7 @@ def test_list_scheduled_transactions_sorted_ascending(ctx, fake_client):
 
 
 def test_list_scheduled_transactions_rejects_bad_days_ahead(ctx):
+	"""days_ahead values outside the valid range (1–365) are rejected with BadInput — 0 days is meaningless and more than a year is beyond useful forecast horizon."""
 	from tools.forecasting import list_scheduled_transactions
 	result = list_scheduled_transactions(ctx, days_ahead=0)
 	assert result["error"]["type"] == "BadInput"
@@ -75,6 +79,7 @@ def test_list_scheduled_transactions_rejects_bad_days_ahead(ctx):
 
 
 def test_list_scheduled_transactions_skips_past_date_next(ctx, fake_client):
+	"""Scheduled transactions whose date_next is already in the past are excluded — they are overdue entries that YNAB hasn't entered yet, not future forecasted items."""
 	from tools.forecasting import list_scheduled_transactions
 	today = date.today()
 	past = (today - timedelta(days=10)).isoformat()
@@ -90,6 +95,7 @@ def test_list_scheduled_transactions_skips_past_date_next(ctx, fake_client):
 
 
 def test_project_account_balance_single_account(ctx, fake_client):
+	"""project_account_balance starts from the current account balance, applies each scheduled transaction within the window, and reports the ending balance, minimum balance date, and whether the account dipped below zero."""
 	from tools.forecasting import project_account_balance
 	today = date.today()
 	future = (today + timedelta(days=10)).isoformat()
@@ -117,6 +123,7 @@ def test_project_account_balance_single_account(ctx, fake_client):
 
 
 def test_project_account_balance_flags_below_zero(ctx, fake_client):
+	"""When scheduled outflows temporarily drive the balance negative before an income deposit recovers it, below_zero=True and below_zero_first_date record the first date the balance goes negative."""
 	from tools.forecasting import project_account_balance
 	today = date.today()
 	d1 = (today + timedelta(days=5)).isoformat()
@@ -145,6 +152,7 @@ def test_project_account_balance_flags_below_zero(ctx, fake_client):
 
 
 def test_project_account_balance_all_accounts_when_none(ctx, fake_client):
+	"""When no account filter is provided, all open on-budget accounts are projected — closed accounts and off-budget (tracking) accounts are excluded as they cannot have scheduled transactions applied."""
 	from tools.forecasting import project_account_balance
 	today = date.today()
 	through = (today + timedelta(days=30)).isoformat()
@@ -164,6 +172,7 @@ def test_project_account_balance_all_accounts_when_none(ctx, fake_client):
 
 
 def test_project_account_balance_transfer_applies_opposite_side(ctx, fake_client):
+	"""A scheduled transfer between two on-budget accounts is applied as a debit on the source account and a credit on the destination account — both sides of the transfer are projected simultaneously."""
 	from tools.forecasting import project_account_balance
 	today = date.today()
 	d1 = (today + timedelta(days=5)).isoformat()
@@ -188,6 +197,7 @@ def test_project_account_balance_transfer_applies_opposite_side(ctx, fake_client
 
 
 def test_project_account_balance_rejects_bad_through_date(ctx):
+	"""A through_date that isn't a valid YYYY-MM-DD date (e.g. "next month") is rejected with BadInput before any API calls are made."""
 	from tools.forecasting import project_account_balance
 	result = project_account_balance(ctx, through_date="next month")
 	assert result["error"]["type"] == "BadInput"

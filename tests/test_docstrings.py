@@ -15,6 +15,7 @@ import server
 
 @pytest.mark.asyncio
 async def test_every_schema_param_appears_in_docstring():
+    """Every parameter defined in a tool's JSON schema must be mentioned in its description so the LLM has documentation for every argument it can pass."""
     async with Client(server.mcp) as client:
         tools = await client.list_tools()
         failures = []
@@ -30,6 +31,7 @@ async def test_every_schema_param_appears_in_docstring():
 
 @pytest.mark.asyncio
 async def test_no_stale_param_mentions_in_docstring():
+    """Backtick-quoted snake_case tokens in a tool description must correspond to actual schema parameters — stale references left over after renames are caught before they mislead the LLM."""
     async with Client(server.mcp) as client:
         tools = await client.list_tools()
         failures = []

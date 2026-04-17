@@ -14,11 +14,13 @@ def clean_env(monkeypatch):
 
 
 def test_config_requires_token(clean_env):
+    """Config.from_env() must raise MissingTokenError when YNAB_PERSONAL_TOKEN is absent — the server cannot function without an API token."""
     with pytest.raises(MissingTokenError):
         Config.from_env()
 
 
 def test_config_reads_token(clean_env, monkeypatch):
+    """With only the mandatory token set, Config defaults apply: no default budget, 30s timeout, 300s TTL, and stdio transport."""
     monkeypatch.setenv("YNAB_PERSONAL_TOKEN", "secret-pat")
     cfg = Config.from_env()
     assert cfg.token == "secret-pat"
@@ -29,6 +31,7 @@ def test_config_reads_token(clean_env, monkeypatch):
 
 
 def test_config_reads_all_optional_vars(clean_env, monkeypatch):
+    """Every optional environment variable is picked up and mapped to its Config field, so operators can tune all knobs without code changes."""
     monkeypatch.setenv("YNAB_PERSONAL_TOKEN", "secret-pat")
     monkeypatch.setenv("YNAB_DEFAULT_BUDGET_ID", "last-used")
     monkeypatch.setenv("YNAB_REQUEST_TIMEOUT", "60")
@@ -50,6 +53,7 @@ def test_config_reads_all_optional_vars(clean_env, monkeypatch):
 
 
 def test_http_transport_requires_api_key(clean_env, monkeypatch):
+    """Selecting http transport without setting YNAB_MCP_API_KEY is rejected at startup — exposing an unauthenticated HTTP endpoint is a security violation."""
     monkeypatch.setenv("YNAB_PERSONAL_TOKEN", "secret-pat")
     monkeypatch.setenv("YNAB_MCP_TRANSPORT", "http")
     with pytest.raises(ValueError) as exc:
@@ -58,16 +62,19 @@ def test_http_transport_requires_api_key(clean_env, monkeypatch):
 
 
 def test_resolve_budget_id_uses_arg_when_given():
+    """An explicit budget_id argument takes priority over the configured default, so per-call overrides always win."""
     cfg_default_set = _make_config(default_budget_id="default-uuid")
     assert resolve_budget_id("passed-uuid", cfg_default_set) == "passed-uuid"
 
 
 def test_resolve_budget_id_falls_back_to_default():
+    """When no budget_id is supplied by the caller, the configured default budget ID is used as the fallback."""
     cfg = _make_config(default_budget_id="default-uuid")
     assert resolve_budget_id(None, cfg) == "default-uuid"
 
 
 def test_resolve_budget_id_returns_none_when_neither_available():
+    """When neither a per-call budget_id nor a default is configured, resolve returns None — the tool layer is responsible for surfacing the error."""
     cfg = _make_config(default_budget_id=None)
     assert resolve_budget_id(None, cfg) is None
 

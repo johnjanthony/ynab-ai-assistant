@@ -35,6 +35,7 @@ def _sample_tx(date_s, amount, payee, category="Groceries"):
 
 
 def test_export_writes_csv_with_expected_columns(export_ctx, fake_client, tmp_path):
+	"""A CSV export contains the expected column set (including amount as a decimal string and amount_milliunits as an integer), produces one row per transaction, and writes a real file to disk."""
 	from tools.export import export_transactions
 	fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
 		_sample_tx("2026-01-15", -4250, "Chipotle", "Restaurants"),
@@ -57,6 +58,7 @@ def test_export_writes_csv_with_expected_columns(export_ctx, fake_client, tmp_pa
 
 
 def test_export_json_format(export_ctx, fake_client, tmp_path):
+	"""Requesting format="json" writes a JSON array where each element has amount as a float (dollars) and amount_milliunits as an integer."""
 	from tools.export import export_transactions
 	fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
 		_sample_tx("2026-01-15", -4250, "Chipotle"),
@@ -73,6 +75,7 @@ def test_export_json_format(export_ctx, fake_client, tmp_path):
 
 
 def test_export_filename_deterministic(export_ctx, fake_client, tmp_path):
+	"""Exporting the same date range twice produces the same filename, so re-running a report overwrites the previous file rather than accumulating duplicates."""
 	from tools.export import export_transactions
 	fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
 		_sample_tx("2026-01-15", -4250, "Chipotle"),
@@ -83,6 +86,7 @@ def test_export_filename_deterministic(export_ctx, fake_client, tmp_path):
 
 
 def test_export_filter_in_filename(export_ctx, fake_client, tmp_path):
+	"""When a category filter is applied, the category name appears in the output filename so users can identify filtered exports at a glance."""
 	from tools.export import export_transactions
 	fake_client.category_groups["default-budget"] = [
 		{"name": "Everyday", "deleted": False, "hidden": False, "categories": [
@@ -99,6 +103,7 @@ def test_export_filter_in_filename(export_ctx, fake_client, tmp_path):
 
 
 def test_export_expand_splits(export_ctx, fake_client, tmp_path):
+	"""With expand_splits=True, a split transaction is written as one row per subtransaction (not one row for the parent), and the is_subtransaction column is added to the schema."""
 	from tools.export import export_transactions
 	fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
 		{"id": "tx-split", "date": "2026-01-10", "amount": -5000,
@@ -118,6 +123,7 @@ def test_export_expand_splits(export_ctx, fake_client, tmp_path):
 
 
 def test_export_fields_projection(export_ctx, fake_client, tmp_path):
+	"""When a fields list is provided, only those columns appear in the output file — the schema is projected so the export contains exactly the columns requested."""
 	from tools.export import export_transactions
 	fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
 		_sample_tx("2026-01-15", -4250, "Chipotle"),
@@ -133,6 +139,7 @@ def test_export_fields_projection(export_ctx, fake_client, tmp_path):
 
 
 def test_export_10k_cap_truncates(export_ctx, fake_client, tmp_path):
+	"""Exports are capped at 10,000 rows to prevent unbounded file sizes; when the cap is hit, truncated=True is set in the result so the caller knows the file is incomplete."""
 	from tools.export import export_transactions
 	fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
 		_sample_tx(f"2026-01-{(i % 28) + 1:02d}", -100, f"P{i}")
@@ -144,6 +151,7 @@ def test_export_10k_cap_truncates(export_ctx, fake_client, tmp_path):
 
 
 def test_export_rejects_invalid_format(export_ctx):
+	"""An unsupported format value (e.g. "xml") is rejected with BadInput before any file is written, keeping the export directory clean."""
 	from tools.export import export_transactions
 	result = export_transactions(
 		export_ctx, start_date="2026-01-01", end_date="2026-01-31", format="xml",
@@ -152,6 +160,7 @@ def test_export_rejects_invalid_format(export_ctx):
 
 
 def test_export_first_row_preview_included(export_ctx, fake_client, tmp_path):
+	"""The result includes a first_row_preview dict so the LLM can immediately confirm the export looks correct without reading the file."""
 	from tools.export import export_transactions
 	fake_client.transactions_by_since[("default-budget", "2026-01-01")] = [
 		_sample_tx("2026-01-15", -4250, "Chipotle"),
