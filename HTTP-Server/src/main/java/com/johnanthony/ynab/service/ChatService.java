@@ -7,6 +7,25 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+/**
+ * Orchestrates the agentic chat path: builds the prompt with contextual
+ * parameters, invokes Spring AI's ChatClient (which in turn calls Gemini and
+ * runs the tool-call loop), and returns the final text reply.
+ *
+ * <p><b>Testing note — known coverage gap.</b> The interaction between this
+ * class, Spring AI, and the real Gemini API is <i>not</i> exercised by any
+ * automated test in this suite. {@link ChatPromptParams} covers parameter
+ * derivation, {@link AiExceptionTranslator} covers error classification, and
+ * {@code YnabAiServerApplicationTests} verifies bean wiring — but the actual
+ * {@code chatClient.prompt()...call().content()} chain, the tool-call loop,
+ * and Gemini's wire-format compatibility are detected only by manual use of
+ * the Chrome extension. A Spring AI version bump or Gemini schema change can
+ * silently break chat without failing CI.
+ *
+ * <p>See {@code docs/testing-gaps.md} at the monorepo root for the full risk
+ * assessment and the WireMock-based remediation plan to apply if the gap
+ * starts to bite.
+ */
 @Service
 public class ChatService {
 
@@ -36,20 +55,11 @@ public class ChatService {
 	}
 
 	public String generateResponse(ChatRequest request) {
-		String budgetId = "last-used";
-		String currentPage = "unknown";
-
-		if (request.getContext() != null) {
-			budgetId = request.getContext().getOrDefault("budgetId", "last-used");
-			currentPage = request.getContext().getOrDefault("currentPage", "unknown");
-		}
-
-		final String finalBudgetId = budgetId;
-		final String finalCurrentPage = currentPage;
+		ChatPromptParams params = ChatPromptParams.from(request);
 
 		try {
 			return this.chatClient.prompt()
-					.system(s -> s.param("budgetId", finalBudgetId).param("currentPage", finalCurrentPage))
+					.system(s -> s.param("budgetId", params.budgetId()).param("currentPage", params.currentPage()))
 					.user(request.getMessage())
 					.call()
 					.content();

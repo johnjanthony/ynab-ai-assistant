@@ -35,9 +35,11 @@ class YnabAiServerApplicationTests {
 	}
 
 	@Test
-	@DisplayName("ToolCallbackProvider is wired and registers every @Tool-annotated method from the marker beans")
-	void toolCallbackProviderIsWired() {
+	@DisplayName("ToolCallbackProvider registers exactly 11 @Tool methods — guards against accidental removal or rename missing Spring AI's reflection")
+	void toolCallbackProviderRegistersExpectedCount() {
 		assertThat(toolCallbackProvider).isNotNull();
-		assertThat(toolCallbackProvider.getToolCallbacks()).isNotEmpty();
+		assertThat(toolCallbackProvider.getToolCallbacks())
+				.as("count drift here means a @Tool method was added, removed, or renamed and the README's '11 Financial Tools' claim is stale")
+				.hasSize(11);
 	}
 }
