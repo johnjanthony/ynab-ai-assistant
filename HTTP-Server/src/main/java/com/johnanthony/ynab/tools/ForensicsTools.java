@@ -23,6 +23,21 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * Historical / diagnostic query tools over the transaction history.
+ * {@code findLastTransactions} is the quick "when did I last buy X"
+ * lookup with auto-widening from 365d to 3 years on empty results.
+ * {@code searchTransactions} is the structured filter (date range,
+ * account, category, magnitude, text query). {@code spendingSummary}
+ * aggregates over a window grouped by category / payee / month, with
+ * net-by-category semantics (refunds reduce category totals; income
+ * routed to {@code inflow_total}; transfers excluded). {@code getMonthBudget}
+ * is the retrospective budget-vs-actual view for a given month.
+ *
+ * <p>Split-transaction handling is load-bearing across these tools:
+ * splits are attributed to subtransaction categories when grouping by
+ * category; the parent's payee always wins when grouping by payee.
+ */
 @Component
 public class ForensicsTools implements YnabToolBean {
 

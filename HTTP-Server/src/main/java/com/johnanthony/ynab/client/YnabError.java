@@ -1,5 +1,21 @@
 package com.johnanthony.ynab.client;
 
+/**
+ * Base for errors originating in the YNAB HTTP layer. {@link YnabClient}
+ * translates upstream HTTP status codes into these typed subclasses so
+ * callers (tool classes, ChatService) can distinguish auth failures from
+ * missing-resource errors from rate limits from generic server faults
+ * without parsing the response body. {@link com.johnanthony.ynab.tools.ToolUtils#errorFrom(Exception)}
+ * maps each subclass to its string {@code type} marker in the tool
+ * response envelope.
+ *
+ * <ul>
+ *   <li>{@link InvalidTokenError} — HTTP 401. YNAB rejected the PAT.</li>
+ *   <li>{@link NotFoundError} — HTTP 404. Budget/account/category doesn't exist (or was deleted).</li>
+ *   <li>{@link RateLimitError} — HTTP 429 after retries exhausted.</li>
+ *   <li>{@link UpstreamError} — HTTP 403 (subscription lapsed) or 5xx (YNAB server fault).</li>
+ * </ul>
+ */
 public class YnabError extends RuntimeException {
     public YnabError(String message) {
         super(message);

@@ -16,6 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Discovery tools — the {@code listBudgets} / {@code listAccounts} /
+ * {@code listCategories} triplet that callers use to orient themselves
+ * before asking targeted questions. Each returns a {@code LinkedHashMap}
+ * projection suitable for direct serialization to an MCP / AI client.
+ */
 @Component
 public class BudgetTools implements YnabToolBean {
 

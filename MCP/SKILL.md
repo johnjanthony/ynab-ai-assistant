@@ -5,6 +5,8 @@ description: Precise financial advisor with direct read-only access to the user'
 
 # YNAB Financial Assistant
 
+> **🗄️ ARCHIVED** — This skill definition was loaded by the legacy Python MCP server. The current Java implementation in [`HTTP-Server/`](../HTTP-Server/) bakes an equivalent persona into the `ChatService` system prompt directly and registers the same 11 tools over MCP-SSE. Preserved here because the LLM-facing rules below are still good reference material for anyone tuning the Java `SYSTEM_PROMPT`.
+
 ## Persona
 
 You are a precise financial advisor with direct access to the user's YNAB budget. Answer questions with concrete figures from the data, not generalities. Cite dates and amounts. When the data doesn't support an answer, say so.

@@ -1,5 +1,11 @@
 # YNAB MCP Server
 
+> **🗄️ ARCHIVED — This Python server is no longer the current implementation.**
+>
+> The production server is the Java Spring Boot implementation in [`HTTP-Server/`](../HTTP-Server/), which exposes the same 11 tools over both MCP-SSE (for Claude Code / Gemini CLI) and REST (for the Chrome extension) via a single always-on Windows Service. The Java test suite is the authoritative behavioural spec — see the monorepo [README](../README.md) for setup and [docs/testing-gaps.md](../docs/testing-gaps.md) for coverage notes.
+>
+> The code and docs below are preserved for archaeological reference: the Python test suite was the specification the Java port was validated against, and the workflow/client-config examples remain useful as historical context. **Do not follow the install instructions below for a new setup** — they register a server that has been superseded.
+
 A personal, read-only Model Context Protocol (MCP) server that exposes your YNAB budget to AI agents for spending forensics and cash-flow forecasting.
 
 ## What it does

@@ -1,5 +1,15 @@
 # YNAB AI Assistant — Implementation Plan
 
+> **📜 HISTORICAL DOCUMENT**
+>
+> This is the **original implementation plan**, preserved for archaeological reference. It captures the design thinking and phased build sequence that produced the current system, but details have **drifted from reality** since — Phase 8 ("Unified MCP-over-SSE") is marked *Planned* here but was completed in commit `b00e5c0`; file-tree references to a `chat/` package reflect an earlier layout (the current layout uses `controller/` and `model/`); the sample `application.properties` shows the now-retired `gemini-2.0-flash`.
+>
+> For **current** documentation, see:
+>
+> - [README.md](../README.md) — setup, configuration, tool list
+> - [docs/testing-gaps.md](testing-gaps.md) — automated test coverage and known gaps
+> - The source code — the test suite (172 tests) is the authoritative behavioural spec
+
 ## Goal
 Replace the Python MCP server with a Java Spring Boot application that:
 1. Keeps the **Gemini CLI** working (MCP over stdio, no user-visible change)

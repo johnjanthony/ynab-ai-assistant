@@ -18,6 +18,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Cash-flow forecasting tools — {@code listScheduledTransactions} expands
+ * recurring schedules (monthly, twiceAMonth, etc.) into concrete
+ * occurrences within a window, and {@code projectAccountBalance} applies
+ * those occurrences forward to compute per-account starting/ending/min
+ * balances plus a {@code below_zero} risk flag. Debt-type accounts
+ * (credit cards, mortgages, loans) are never flagged below-zero — their
+ * naturally-negative balances mean owing, not overdraft.
+ */
 @Component
 public class ForecastTools implements YnabToolBean {
 

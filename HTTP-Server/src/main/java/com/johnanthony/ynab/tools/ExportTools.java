@@ -19,6 +19,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Bulk-export tool — writes a transaction range to a CSV or JSON file on
+ * disk under the configured {@code ynab.export-dir} and returns metadata
+ * (path, row count, truncation flag, first-row preview) rather than the
+ * file contents. Intended for charting and offline analysis: the LLM
+ * hands a downstream pandas/Plotly script the file path instead of
+ * pulling 10k rows into conversation context. Caps at 10,000 rows;
+ * {@code expand_splits} optionally unpacks subtransactions into
+ * individual rows; {@code fields} projects to a subset of columns.
+ */
 @Component
 public class ExportTools implements YnabToolBean {
 

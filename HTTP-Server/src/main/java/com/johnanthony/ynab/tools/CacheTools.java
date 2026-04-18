@@ -8,6 +8,13 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Cache-management tool — exposes {@code refreshBudgetCache} so the LLM
+ * can drop the server-side cache for a budget when the user reports
+ * freshly-edited data in the YNAB web app or when a query result looks
+ * implausibly stale. Makes no HTTP calls itself; the next tool call pays
+ * the refetch cost on cache miss.
+ */
 @Component
 public class CacheTools implements YnabToolBean {
 
