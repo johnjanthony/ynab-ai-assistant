@@ -1,13 +1,14 @@
 package com.johnanthony.ynab.tools;
 
 import com.johnanthony.ynab.client.YnabClient;
+import com.johnanthony.ynab.client.YnabModels.Account;
+import com.johnanthony.ynab.client.YnabModels.ScheduledTransaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,37 +29,27 @@ class ForecastToolsTest {
 		tools = new ForecastTools(new ToolUtils(client, DEFAULT_BUDGET));
 	}
 
-	private static Map<String, Object> m(Object... kv) {
-		Map<String, Object> out = new LinkedHashMap<>();
-		for (int i = 0; i < kv.length; i += 2) {
-			out.put((String) kv[i], kv[i + 1]);
-		}
-		return out;
+	private static ScheduledTransaction scheduled(String id, String dateNext, String frequency, long amount,
+	                                              String accountId, String accountName, String payeeName, String transferAccountId) {
+		return new ScheduledTransaction(id, dateNext, dateNext, frequency, amount, null,
+				accountId, accountName, null, payeeName, null, null,
+				transferAccountId, false, List.of());
 	}
 
-	private Map<String, Object> scheduled(String id, String dateNext, String frequency, long amount, String accountId, String accountName, String payeeName, String transferAccountId) {
-		Map<String, Object> s = new HashMap<>();
-		s.put("id", id);
-		s.put("date_first", dateNext);
-		s.put("date_next", dateNext);
-		s.put("frequency", frequency);
-		s.put("amount", amount);
-		s.put("memo", null);
-		s.put("account_id", accountId);
-		s.put("account_name", accountName);
-		s.put("payee_id", null);
-		s.put("payee_name", payeeName);
-		s.put("category_id", null);
-		s.put("category_name", null);
-		s.put("transfer_account_id", transferAccountId);
-		s.put("deleted", false);
-		s.put("subtransactions", List.of());
-		return s;
+	private static ScheduledTransaction withDeletedTrue(ScheduledTransaction s) {
+		return new ScheduledTransaction(s.id(), s.dateFirst(), s.dateNext(), s.frequency(), s.amount(), s.memo(),
+				s.accountId(), s.accountName(), s.payeeId(), s.payeeName(), s.categoryId(), s.categoryName(),
+				s.transferAccountId(), true, s.subtransactions());
 	}
 
-	private Map<String, Object> account(String id, String name, String type, boolean onBudget, boolean closed, long balance) {
-		return m("id", id, "name", name, "type", type, "on_budget", onBudget,
-				"closed", closed, "deleted", false, "balance", balance);
+	private static ScheduledTransaction withMemoAndCategory(ScheduledTransaction s, String memo, String categoryName) {
+		return new ScheduledTransaction(s.id(), s.dateFirst(), s.dateNext(), s.frequency(), s.amount(), memo,
+				s.accountId(), s.accountName(), s.payeeId(), s.payeeName(), s.categoryId(), categoryName,
+				s.transferAccountId(), s.deleted(), s.subtransactions());
+	}
+
+	private static Account account(String id, String name, String type, boolean onBudget, boolean closed, long balance) {
+		return new Account(id, name, type, onBudget, closed, false, balance, null, null);
 	}
 
 	// --- listScheduledTransactions ---
@@ -68,9 +59,9 @@ class ForecastToolsTest {
 	void weeklyExpands() {
 		LocalDate today = LocalDate.now();
 		String dateNext = today.plusDays(1).toString();
-		Map<String, Object> s = scheduled("s1", dateNext, "weekly", -2500L, "a1", "Credit", "Starbucks", null);
-		s.put("memo", "Coffee");
-		s.put("category_name", "Dining");
+		ScheduledTransaction s = withMemoAndCategory(
+				scheduled("s1", dateNext, "weekly", -2500L, "a1", "Credit", "Starbucks", null),
+				"Coffee", "Dining");
 		when(client.getScheduledTransactions(DEFAULT_BUDGET)).thenReturn(List.of(s));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listScheduledTransactions(null, 21);
@@ -87,9 +78,8 @@ class ForecastToolsTest {
 	void skipsDeleted() {
 		LocalDate today = LocalDate.now();
 		String future = today.plusDays(5).toString();
-		Map<String, Object> kept = scheduled("s1", future, "never", -100L, "a1", "A", "Kept", null);
-		Map<String, Object> dropped = scheduled("s2", future, "never", -100L, "a1", "A", "Dropped", null);
-		dropped.put("deleted", true);
+		ScheduledTransaction kept = scheduled("s1", future, "never", -100L, "a1", "A", "Kept", null);
+		ScheduledTransaction dropped = withDeletedTrue(scheduled("s2", future, "never", -100L, "a1", "A", "Dropped", null));
 		when(client.getScheduledTransactions(DEFAULT_BUDGET)).thenReturn(List.of(kept, dropped));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listScheduledTransactions(null, 30);
@@ -103,9 +93,9 @@ class ForecastToolsTest {
 		LocalDate today = LocalDate.now();
 		String a = today.plusDays(3).toString();
 		String b = today.plusDays(10).toString();
-		Map<String, Object> later = scheduled("s-later", b, "never", -100L, "a1", "A", "Later", null);
-		Map<String, Object> earlier = scheduled("s-earlier", a, "never", -100L, "a1", "A", "Earlier", null);
-		when(client.getScheduledTransactions(DEFAULT_BUDGET)).thenReturn(List.of(later, earlier));
+		when(client.getScheduledTransactions(DEFAULT_BUDGET)).thenReturn(List.of(
+				scheduled("s-later", b, "never", -100L, "a1", "A", "Later", null),
+				scheduled("s-earlier", a, "never", -100L, "a1", "A", "Earlier", null)));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listScheduledTransactions(null, 30);
 
@@ -127,8 +117,8 @@ class ForecastToolsTest {
 	void skipsPastDateNext() {
 		LocalDate today = LocalDate.now();
 		String past = today.minusDays(10).toString();
-		Map<String, Object> s = scheduled("s1", past, "never", -100L, "a1", "A", "Old", null);
-		when(client.getScheduledTransactions(DEFAULT_BUDGET)).thenReturn(List.of(s));
+		when(client.getScheduledTransactions(DEFAULT_BUDGET)).thenReturn(List.of(
+				scheduled("s1", past, "never", -100L, "a1", "A", "Old", null)));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listScheduledTransactions(null, 30);
 
@@ -209,8 +199,9 @@ class ForecastToolsTest {
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
 				account("a-check", "Checking", "checking", true, false, 100_000L),
 				account("a-save", "Savings", "savings", true, false, 200_000L)));
-		Map<String, Object> transfer = scheduled("s1", d1, "never", -30_000L, "a-check", "Checking", "Transfer : Savings", "a-save");
-		transfer.put("memo", "transfer");
+		ScheduledTransaction transfer = withMemoAndCategory(
+				scheduled("s1", d1, "never", -30_000L, "a-check", "Checking", "Transfer : Savings", "a-save"),
+				"transfer", null);
 		when(client.getScheduledTransactions(DEFAULT_BUDGET)).thenReturn(List.of(transfer));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.projectAccountBalance(through, null, null);

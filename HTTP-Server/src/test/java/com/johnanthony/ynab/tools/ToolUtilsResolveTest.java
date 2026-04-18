@@ -1,6 +1,9 @@
 package com.johnanthony.ynab.tools;
 
 import com.johnanthony.ynab.client.YnabClient;
+import com.johnanthony.ynab.client.YnabModels.Account;
+import com.johnanthony.ynab.client.YnabModels.Category;
+import com.johnanthony.ynab.client.YnabModels.CategoryGroup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,16 +29,16 @@ class ToolUtilsResolveTest {
 		utils = new ToolUtils(client, "");
 	}
 
-	private Map<String, Object> account(String id, String name, boolean closed, boolean deleted) {
-		return Map.of("id", id, "name", name, "closed", closed, "deleted", deleted);
+	private Account account(String id, String name, boolean closed, boolean deleted) {
+		return new Account(id, name, null, null, closed, deleted, null, null, null);
 	}
 
-	private Map<String, Object> categoryGroup(String name, boolean deleted, boolean hidden, List<Map<String, Object>> categories) {
-		return Map.of("name", name, "deleted", deleted, "hidden", hidden, "categories", categories);
+	private CategoryGroup categoryGroup(String name, boolean deleted, boolean hidden, List<Category> categories) {
+		return new CategoryGroup(null, name, deleted, hidden, categories);
 	}
 
-	private Map<String, Object> category(String id, String name, boolean deleted, boolean hidden) {
-		return Map.of("id", id, "name", name, "deleted", deleted, "hidden", hidden);
+	private Category category(String id, String name, boolean deleted, boolean hidden) {
+		return new Category(id, name, null, deleted, hidden, null, null, null);
 	}
 
 	@Test

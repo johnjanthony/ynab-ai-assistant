@@ -2,6 +2,11 @@ package com.johnanthony.ynab.tools;
 
 import com.johnanthony.ynab.client.YnabClient;
 import com.johnanthony.ynab.client.YnabError;
+import com.johnanthony.ynab.client.YnabModels.Category;
+import com.johnanthony.ynab.client.YnabModels.CategoryGroup;
+import com.johnanthony.ynab.client.YnabModels.Month;
+import com.johnanthony.ynab.client.YnabModels.Subtransaction;
+import com.johnanthony.ynab.client.YnabModels.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -9,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,55 +36,42 @@ class ForensicsToolsTest {
 		tools = new ForensicsTools(new ToolUtils(client, DEFAULT_BUDGET));
 	}
 
-	private static Map<String, Object> m(Object... kv) {
-		Map<String, Object> out = new LinkedHashMap<>();
-		for (int i = 0; i < kv.length; i += 2) {
-			out.put((String) kv[i], kv[i + 1]);
-		}
-		return out;
+	private static Transaction tx(String date, long amount, String payee, String memo, String categoryId, String categoryName) {
+		return new Transaction("t-" + date + "-" + payee, date, amount, memo, "cleared", true,
+				null, "A", null, payee, categoryId, categoryName,
+				null, false, List.of());
 	}
 
-	private static Map<String, Object> tx(String date, long amount, String payee, String memo, String categoryId, String categoryName) {
-		Map<String, Object> t = new HashMap<>();
-		t.put("date", date);
-		t.put("amount", amount);
-		t.put("payee_name", payee);
-		t.put("memo", memo);
-		t.put("category_id", categoryId);
-		t.put("category_name", categoryName);
-		t.put("account_name", "A");
-		t.put("cleared", "cleared");
-		t.put("approved", true);
-		t.put("deleted", false);
-		t.put("transfer_account_id", null);
-		t.put("subtransactions", List.of());
-		return t;
+	private static Transaction txTransfer(String date, long amount, String payee, String transferAccountId) {
+		return new Transaction("t-" + date, date, amount, null, "cleared", true,
+				null, "A", null, payee, null, null,
+				transferAccountId, false, List.of());
 	}
 
-	private static Map<String, Object> splitTx(String date, long parentAmount, String payee, List<Map<String, Object>> subs) {
-		Map<String, Object> t = new HashMap<>();
-		t.put("date", date);
-		t.put("amount", parentAmount);
-		t.put("payee_name", payee);
-		t.put("memo", null);
-		t.put("category_id", null);
-		t.put("category_name", "Split");
-		t.put("account_name", "A");
-		t.put("cleared", "cleared");
-		t.put("approved", true);
-		t.put("deleted", false);
-		t.put("transfer_account_id", null);
-		t.put("subtransactions", subs);
-		return t;
+	private static Transaction splitTx(String date, long parentAmount, String payee, List<Subtransaction> subs) {
+		return new Transaction("t-split-" + date, date, parentAmount, null, "cleared", true,
+				null, "A", null, payee, null, "Split",
+				null, false, subs);
 	}
 
-	private static Map<String, Object> sub(long amount, String categoryName, String categoryId) {
-		Map<String, Object> s = new HashMap<>();
-		s.put("amount", amount);
-		s.put("category_name", categoryName);
-		s.put("category_id", categoryId);
-		s.put("deleted", false);
-		return s;
+	private static Subtransaction sub(long amount, String categoryName, String categoryId) {
+		return new Subtransaction(null, amount, null, null, null, categoryId, categoryName, false);
+	}
+
+	private static CategoryGroup group(String name, boolean deleted, boolean hidden, List<Category> categories) {
+		return new CategoryGroup(null, name, deleted, hidden, categories);
+	}
+
+	private static Category cat(String id, String name) {
+		return new Category(id, name, null, false, false, null, null, null);
+	}
+
+	private static Category catWithGroup(String id, String name, String groupName, long budgeted, long activity, long balance) {
+		return new Category(id, name, groupName, false, false, budgeted, activity, balance);
+	}
+
+	private static Category catWithFlags(String id, String name, String groupName, boolean deleted, boolean hidden) {
+		return new Category(id, name, groupName, deleted, hidden, 1000L, 0L, 1000L);
 	}
 
 	// ---- findLastTransactions ----
@@ -88,7 +79,6 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("findLastTransactions: case-insensitive substring match on payee_name")
 	void findLastTransactionsMatchesPayee() {
-		String since = LocalDate.now().minusDays(365).toString();
 		when(client.getTransactionsSince(eq(DEFAULT_BUDGET), anyString())).thenReturn(List.of(
 				tx(LocalDate.now().minusDays(2).toString(), -4250L, "Chipotle Mexican Grill", null, "c1", "Restaurants"),
 				tx(LocalDate.now().minusDays(40).toString(), -3150L, "Panera Bread", null, "c1", "Restaurants")));
@@ -140,7 +130,7 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("findLastTransactions: limit parameter caps result set size")
 	void findLastTransactionsLimits() {
-		List<Map<String, Object>> many = new ArrayList<>();
+		List<Transaction> many = new ArrayList<>();
 		for (int i = 0; i < 10; i++) {
 			many.add(tx(LocalDate.now().minusDays(i).toString(), -100L, "X", null, "c1", "Y"));
 		}
@@ -198,9 +188,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: aggregates by category with per-category and grand totals (outflow-positive)")
 	void spendingSummaryGroupsByCategory() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false),
-						m("id", "c-rest", "name", "Restaurants", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries"), cat("c-rest", "Restaurants")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-15", -4000L, "Aldi", null, "c-groc", "Groceries"),
 				tx("2026-02-03", -3000L, "Kroger", null, "c-groc", "Groceries"),
@@ -221,9 +209,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: splits ignore parent category; each sub attributed to its own category")
 	void spendingSummaryUsesSubtransactionsForSplits() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false),
-						m("id", "c-house", "name", "Household", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries"), cat("c-house", "Household")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				splitTx("2026-01-10", -5000L, "Target", List.of(
 						sub(-3000L, "Groceries", "c-groc"),
@@ -241,8 +227,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: refund nets in category — $200 charge + $50 refund = $150 outflow")
 	void spendingSummaryRefundNetsInCategory() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-house", "name", "Household", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-house", "Household")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-05", -20000L, "Amazon", null, "c-house", "Household"),
 				tx("2026-01-10", 5000L, "Amazon", null, "c-house", "Household")));
@@ -258,10 +243,8 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: 'Inflow: Ready to Assign' routed to inflow_total, not rows")
 	void spendingSummaryExcludesIncome() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Internal Master Category", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-inflow", "name", "Inflow: Ready to Assign", "deleted", false, "hidden", false))),
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false)))));
+				group("Internal Master Category", false, false, List.of(cat("c-inflow", "Inflow: Ready to Assign"))),
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-05", 500000L, "Employer", null, "c-inflow", "Inflow: Ready to Assign"),
 				tx("2026-01-15", -5000L, "Aldi", null, "c-groc", "Groceries")));
@@ -278,9 +261,8 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: transfers (transfer_account_id set) excluded from rows and inflow_total")
 	void spendingSummaryExcludesTransfers() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of());
-		Map<String, Object> transfer = tx("2026-01-10", -50000L, "Transfer: Savings", null, null, null);
-		transfer.put("transfer_account_id", "a-savings");
-		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(transfer));
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txTransfer("2026-01-10", -50000L, "Transfer: Savings", "a-savings")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.spendingSummary("2026-01-01", "2026-01-31", null, null, null, null, null);
 
@@ -292,8 +274,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: group_by='month' pivots to per-month totals for trend analysis")
 	void spendingSummaryGroupByMonth() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-10", -40000L, "Aldi", null, "c-groc", "Groceries"),
 				tx("2026-02-12", -35000L, "Aldi", null, "c-groc", "Groceries"),
@@ -313,8 +294,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: filter_month shortcut derives start/end as first and last of month")
 	void spendingSummaryFilterMonthShortcut() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-03-01")).thenReturn(List.of(
 				tx("2026-03-15", -25000L, "Aldi", null, "c-groc", "Groceries")));
 
@@ -348,15 +328,11 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: payee grouping for splits uses PARENT's payee — parent always wins over sub-level payee")
 	void spendingSummaryPayeeGroupingUsesParentPayeeForSplits() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of());
-		List<Map<String, Object>> subs = new ArrayList<>();
-		Map<String, Object> s1 = sub(-3000L, "Groceries", null);
-		s1.put("payee_name", "DIFFERENT");
-		subs.add(s1);
-		Map<String, Object> s2 = sub(-2000L, "Household", null);
-		s2.put("payee_name", null);
-		subs.add(s2);
+		// Subs have payee_name field that shouldn't affect grouping — parent's "Target" wins
+		Subtransaction s1 = new Subtransaction(null, -3000L, null, null, "DIFFERENT", null, "Groceries", false);
+		Subtransaction s2 = new Subtransaction(null, -2000L, null, null, null, null, "Household", false);
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
-				splitTx("2026-01-10", -5000L, "Target", subs)));
+				splitTx("2026-01-10", -5000L, "Target", List.of(s1, s2))));
 
 		Map<String, Object> result = (Map<String, Object>) tools.spendingSummary("2026-01-01", "2026-01-31", "payee", null, null, null, null);
 
@@ -384,8 +360,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: null category_name + filter_category — non-split tx excluded gracefully (no NPE)")
 	void spendingSummaryFilterCategoryNullCategoryNameNoNpe() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-02-01")).thenReturn(List.of(
 				tx("2026-02-05", -1500L, "Mystery", null, null, null)));
 
@@ -398,9 +373,8 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: split with null-category sub + filter_category — null sub skipped (no NPE)")
 	void spendingSummaryFilterCategorySplitSubWithNullCategoryNoNpe() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false)))));
-		Map<String, Object> orphan = sub(-5000L, null, null);
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries")))));
+		Subtransaction orphan = sub(-5000L, null, null);
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-02-01")).thenReturn(List.of(
 				splitTx("2026-02-10", -25000L, "Costco", List.of(
 						sub(-20000L, "Groceries", "c-groc"),
@@ -418,9 +392,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: filter_category for splits — matching subs contribute (Costco-style split regression)")
 	void spendingSummaryFilterCategoryIncludesMatchingSplitSubs() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false),
-						m("id", "c-house", "name", "Household", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries"), cat("c-house", "Household")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-02-01")).thenReturn(List.of(
 				tx("2026-02-05", -5000L, "Aldi", null, "c-groc", "Groceries"),
 				splitTx("2026-02-10", -25000L, "Costco", List.of(
@@ -444,9 +416,7 @@ class ForensicsToolsTest {
 	@DisplayName("spendingSummary: filter_category + group_by=month — split contributes only the sum of matching subs")
 	void spendingSummaryFilterCategoryGroupByMonthWithSplits() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false),
-						m("id", "c-house", "name", "Household", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat("c-groc", "Groceries"), cat("c-house", "Household")))));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-02-01")).thenReturn(List.of(
 				tx("2026-02-05", -5000L, "Aldi", null, "c-groc", "Groceries"),
 				splitTx("2026-02-10", -25000L, "Costco", List.of(
@@ -468,18 +438,10 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("getMonthBudget: formats monetary fields, preserves age_of_money, annotates overdrawn flag")
 	void getMonthBudgetReturnsFormattedView() {
-		when(client.getMonth(DEFAULT_BUDGET, "2026-03-01")).thenReturn(m(
-				"month", "2026-03-01",
-				"income", 500000,
-				"budgeted", 480000,
-				"activity", -420000,
-				"to_be_budgeted", 20000,
-				"age_of_money", 45,
-				"categories", List.of(
-						m("category_group_name", "Everyday", "name", "Groceries", "deleted", false, "hidden", false,
-								"budgeted", 60000, "activity", -55000, "balance", 5000),
-						m("category_group_name", "Everyday", "name", "Restaurants", "deleted", false, "hidden", false,
-								"budgeted", 20000, "activity", -25000, "balance", -5000))));
+		Month month = new Month("2026-03-01", 500000L, 480000L, -420000L, 20000L, 45, List.of(
+				catWithGroup("c-groc", "Groceries", "Everyday", 60000L, -55000L, 5000L),
+				catWithGroup("c-rest", "Restaurants", "Everyday", 20000L, -25000L, -5000L)));
+		when(client.getMonth(DEFAULT_BUDGET, "2026-03-01")).thenReturn(month);
 
 		Map<String, Object> result = (Map<String, Object>) tools.getMonthBudget("2026-03", null);
 
@@ -497,12 +459,8 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("getMonthBudget: 'current' sentinel forwarded to YNAB API — callers needn't know today's date")
 	void getMonthBudgetAcceptsCurrent() {
-		Map<String, Object> monthPayload = m(
-				"month", "2026-04-01",
-				"income", 0, "budgeted", 0, "activity", 0, "to_be_budgeted", 0,
-				"categories", List.of());
-		monthPayload.put("age_of_money", null);
-		when(client.getMonth(DEFAULT_BUDGET, "current")).thenReturn(monthPayload);
+		Month month = new Month("2026-04-01", 0L, 0L, 0L, 0L, null, List.of());
+		when(client.getMonth(DEFAULT_BUDGET, "current")).thenReturn(month);
 
 		Map<String, Object> result = (Map<String, Object>) tools.getMonthBudget("current", null);
 
@@ -529,13 +487,11 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("getMonthBudget: deleted and hidden categories are stripped from the view")
 	void getMonthBudgetSkipsDeletedAndHiddenCategories() {
-		when(client.getMonth(DEFAULT_BUDGET, "2026-03-01")).thenReturn(m(
-				"month", "2026-03-01",
-				"income", 0, "budgeted", 0, "activity", 0, "to_be_budgeted", 0, "age_of_money", null,
-				"categories", List.of(
-						m("category_group_name", "G", "name", "Kept", "deleted", false, "hidden", false, "budgeted", 1000, "activity", 0, "balance", 1000),
-						m("category_group_name", "G", "name", "Deleted", "deleted", true, "hidden", false, "budgeted", 1000, "activity", 0, "balance", 1000),
-						m("category_group_name", "G", "name", "Hidden", "deleted", false, "hidden", true, "budgeted", 1000, "activity", 0, "balance", 1000))));
+		Month month = new Month("2026-03-01", 0L, 0L, 0L, 0L, null, List.of(
+				catWithFlags("kept", "Kept", "G", false, false),
+				catWithFlags("del", "Deleted", "G", true, false),
+				catWithFlags("hid", "Hidden", "G", false, true)));
+		when(client.getMonth(DEFAULT_BUDGET, "2026-03-01")).thenReturn(month);
 
 		Map<String, Object> result = (Map<String, Object>) tools.getMonthBudget("2026-03", null);
 
@@ -546,13 +502,11 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("getMonthBudget: Internal Master Category filtered out but Credit Card Payments preserved")
 	void getMonthBudgetSkipsInternalMasterCategoryButKeepsCreditCardPayments() {
-		when(client.getMonth(DEFAULT_BUDGET, "2026-03-01")).thenReturn(m(
-				"month", "2026-03-01",
-				"income", 0, "budgeted", 0, "activity", 0, "to_be_budgeted", 0, "age_of_money", null,
-				"categories", List.of(
-						m("category_group_name", "Everyday", "name", "Groceries", "deleted", false, "hidden", false, "budgeted", 1000, "activity", 0, "balance", 1000),
-						m("category_group_name", "Internal Master Category", "name", "Deferred Income SubCategory", "deleted", false, "hidden", false, "budgeted", 0, "activity", 0, "balance", 0),
-						m("category_group_name", "Credit Card Payments", "name", "Visa", "deleted", false, "hidden", false, "budgeted", 500, "activity", -500, "balance", 0))));
+		Month month = new Month("2026-03-01", 0L, 0L, 0L, 0L, null, List.of(
+				catWithGroup("groc", "Groceries", "Everyday", 1000L, 0L, 1000L),
+				catWithGroup("def", "Deferred Income SubCategory", "Internal Master Category", 0L, 0L, 0L),
+				catWithGroup("visa", "Visa", "Credit Card Payments", 500L, -500L, 0L)));
+		when(client.getMonth(DEFAULT_BUDGET, "2026-03-01")).thenReturn(month);
 
 		Map<String, Object> result = (Map<String, Object>) tools.getMonthBudget("2026-03", null);
 
@@ -580,7 +534,7 @@ class ForensicsToolsTest {
 	void searchTransactionsRoutesByAccount() {
 		String creditUuid = "11111111-1111-1111-1111-111111111111";
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("id", creditUuid, "name", "Credit", "closed", false, "deleted", false)));
+				new com.johnanthony.ynab.client.YnabModels.Account(creditUuid, "Credit", null, null, false, false, null, null, null)));
 		when(client.getAccountTransactions(DEFAULT_BUDGET, creditUuid, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-15", -4250L, "Chipotle", null, "c1", "Restaurants")));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
@@ -597,8 +551,7 @@ class ForensicsToolsTest {
 	void searchTransactionsRoutesByCategoryWhenNoAccount() {
 		String grocUuid = "22222222-2222-2222-2222-222222222222";
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", grocUuid, "name", "Groceries", "deleted", false, "hidden", false)))));
+				group("Everyday", false, false, List.of(cat(grocUuid, "Groceries")))));
 		when(client.getCategoryTransactions(DEFAULT_BUDGET, grocUuid, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-05", -5000L, "Aldi", null, grocUuid, "Groceries")));
 
@@ -650,7 +603,7 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("searchTransactions: limit caps result count to prevent context-window flooding")
 	void searchTransactionsLimit() {
-		List<Map<String, Object>> many = new ArrayList<>();
+		List<Transaction> many = new ArrayList<>();
 		for (int i = 1; i <= 10; i++) {
 			String day = i < 10 ? "0" + i : Integer.toString(i);
 			many.add(tx("2026-01-" + day, -100L, "X", null, "c1", "Y"));
@@ -674,7 +627,7 @@ class ForensicsToolsTest {
 	void searchTransactionsUnresolvableAccount() {
 		String checkingUuid = "33333333-3333-3333-3333-333333333333";
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("id", checkingUuid, "name", "Checking", "closed", false, "deleted", false)));
+				new com.johnanthony.ynab.client.YnabModels.Account(checkingUuid, "Checking", null, null, false, false, null, null, null)));
 
 		Map<String, Object> result = (Map<String, Object>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", "Nonexistent", null, null, null, null);
 

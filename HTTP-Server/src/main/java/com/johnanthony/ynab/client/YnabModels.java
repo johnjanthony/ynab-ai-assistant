@@ -1,12 +1,154 @@
 package com.johnanthony.ynab.client;
 
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
+
+import java.util.List;
+
 /**
- * YnabModels — Placeholder for strongly typed API responses if we choose to evolve 
- * away from Map<String, Object>. Currently, YnabClient relies on Map<String, Object>
- * exactly like the Python source to easily pass unstructured JSON through to the LLM.
+ * Typed records for the YNAB v1 API shapes actually consumed by this server.
+ *
+ * Snake_case JSON ↔ camelCase accessors via @JsonNaming(SnakeCaseStrategy).
+ * Wrapper types (Long, Integer, Boolean) throughout so nullable API fields
+ * deserialize without NPEs. Unknown properties are ignored globally via
+ * spring.jackson.deserialization.fail-on-unknown-properties=false.
+ *
+ * Only fields this server actually reads are declared — adding usage of a
+ * new field requires declaring it here first.
  */
-public class YnabModels {
-    // Left intentionally empty. 
-    // Data is processed as unstructured Maps to preserve compatibility with 
-    // the existing Python tools logic that iterates and filters dynamic fields.
+public final class YnabModels {
+
+	private YnabModels() {}
+
+	// ---- Envelope ----
+
+	public record YnabResponse<T>(T data) {}
+
+	public record BudgetsData(List<Budget> budgets) {}
+	public record BudgetData(Budget budget) {}
+	public record AccountsData(List<Account> accounts) {}
+	public record CategoriesData(List<CategoryGroup> categoryGroups) {}
+	public record ScheduledTransactionsData(List<ScheduledTransaction> scheduledTransactions) {}
+	public record TransactionsData(List<Transaction> transactions) {}
+	public record MonthData(Month month) {}
+
+	// ---- Domain records ----
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record Budget(
+			String id,
+			String name,
+			String lastModifiedOn,
+			CurrencyFormat currencyFormat
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record CurrencyFormat(String isoCode) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record Account(
+			String id,
+			String name,
+			String type,
+			Boolean onBudget,
+			Boolean closed,
+			Boolean deleted,
+			Long balance,
+			Long clearedBalance,
+			Long unclearedBalance
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record CategoryGroup(
+			String id,
+			String name,
+			Boolean deleted,
+			Boolean hidden,
+			List<Category> categories
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record Category(
+			String id,
+			String name,
+			String categoryGroupName,
+			Boolean deleted,
+			Boolean hidden,
+			Long budgeted,
+			Long activity,
+			Long balance
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record Subtransaction(
+			String id,
+			Long amount,
+			String memo,
+			String payeeId,
+			String payeeName,
+			String categoryId,
+			String categoryName,
+			Boolean deleted
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record Transaction(
+			String id,
+			String date,
+			Long amount,
+			String memo,
+			String cleared,
+			Boolean approved,
+			String accountId,
+			String accountName,
+			String payeeId,
+			String payeeName,
+			String categoryId,
+			String categoryName,
+			String transferAccountId,
+			Boolean deleted,
+			List<Subtransaction> subtransactions
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record ScheduledSubtransaction(
+			String id,
+			Long amount,
+			String memo,
+			String payeeId,
+			String payeeName,
+			String categoryId,
+			String categoryName,
+			Boolean deleted
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record ScheduledTransaction(
+			String id,
+			String dateFirst,
+			String dateNext,
+			String frequency,
+			Long amount,
+			String memo,
+			String accountId,
+			String accountName,
+			String payeeId,
+			String payeeName,
+			String categoryId,
+			String categoryName,
+			String transferAccountId,
+			Boolean deleted,
+			List<ScheduledSubtransaction> subtransactions
+	) {}
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record Month(
+			String month,
+			Long income,
+			Long budgeted,
+			Long activity,
+			Long toBeBudgeted,
+			Integer ageOfMoney,
+			List<Category> categories
+	) {}
 }

@@ -1,9 +1,10 @@
 package com.johnanthony.ynab.tools;
 
+import com.johnanthony.ynab.client.YnabModels.Transaction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,19 +13,16 @@ class ToolUtilsTransactionFormatTest {
 
 	private final ToolUtils utils = new ToolUtils(null, "");
 
+	private static Transaction tx(String cleared, Boolean approved, Long amount, String payee, String memo, String categoryName, String accountName) {
+		return new Transaction("t1", "2026-04-15", amount, memo, cleared, approved,
+				"acc-id", accountName, "pay-id", payee, "cat-id", categoryName,
+				null, false, List.of());
+	}
+
 	@Test
 	@DisplayName("formatTransactionRow: fully populated row gets currency amount + boolean cleared/approved")
 	void formatTransactionRowBasic() {
-		Map<String, Object> raw = new HashMap<>();
-		raw.put("id", "t1");
-		raw.put("date", "2026-04-15");
-		raw.put("amount", -4250);
-		raw.put("payee_name", "Chipotle");
-		raw.put("memo", "lunch");
-		raw.put("category_name", "Restaurants");
-		raw.put("account_name", "Credit Card");
-		raw.put("cleared", "cleared");
-		raw.put("approved", true);
+		Transaction raw = tx("cleared", true, -4250L, "Chipotle", "lunch", "Restaurants", "Credit Card");
 
 		Map<String, Object> out = utils.formatTransactionRow(raw);
 
@@ -41,15 +39,7 @@ class ToolUtilsTransactionFormatTest {
 	@Test
 	@DisplayName("formatTransactionRow: uncleared + unapproved with nulls — nulls pass through, 'uncleared' maps to false")
 	void formatTransactionRowUncleared() {
-		Map<String, Object> raw = new HashMap<>();
-		raw.put("date", "2026-04-15");
-		raw.put("amount", 0);
-		raw.put("payee_name", null);
-		raw.put("memo", null);
-		raw.put("category_name", null);
-		raw.put("account_name", "A");
-		raw.put("cleared", "uncleared");
-		raw.put("approved", false);
+		Transaction raw = tx("uncleared", false, 0L, null, null, null, "A");
 
 		Map<String, Object> out = utils.formatTransactionRow(raw);
 
@@ -61,15 +51,7 @@ class ToolUtilsTransactionFormatTest {
 	@Test
 	@DisplayName("formatTransactionRow: 'reconciled' state is treated as cleared=true (reconciled is stricter, not separate)")
 	void formatTransactionRowReconciledIsCleared() {
-		Map<String, Object> raw = new HashMap<>();
-		raw.put("date", "2026-04-15");
-		raw.put("amount", -1000);
-		raw.put("payee_name", "X");
-		raw.put("memo", null);
-		raw.put("category_name", "Y");
-		raw.put("account_name", "Z");
-		raw.put("cleared", "reconciled");
-		raw.put("approved", true);
+		Transaction raw = tx("reconciled", true, -1000L, "X", null, "Y", "Z");
 
 		assertThat(utils.formatTransactionRow(raw)).containsEntry("cleared", true);
 	}

@@ -1,5 +1,8 @@
 package com.johnanthony.ynab.client;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.johnanthony.ynab.client.YnabModels.Budget;
+import com.johnanthony.ynab.client.YnabModels.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,7 +13,6 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +29,8 @@ class YnabClientTest {
 	private static final String BASE_URL = "https://api.ynab.com/v1";
 	private static final String TOKEN = "test-token";
 
+	private final ObjectMapper objectMapper = new ObjectMapper();
+
 	private MockRestServiceServer server;
 	private YnabClient client;
 
@@ -41,7 +45,7 @@ class YnabClientTest {
 				.defaultHeader("Authorization", "Bearer " + TOKEN)
 				.defaultHeader("Accept", "application/json");
 		server = MockRestServiceServer.bindTo(builder).build();
-		client = new YnabClient(builder.build(), ttlSeconds);
+		client = new YnabClient(builder.build(), objectMapper, ttlSeconds);
 	}
 
 	@Test
@@ -102,9 +106,10 @@ class YnabClientTest {
 		server.expect(requestTo(BASE_URL + "/budgets"))
 				.andRespond(withSuccess("{\"data\":{\"budgets\":[{\"id\":\"b1\",\"name\":\"My Budget\"}]}}", MediaType.APPLICATION_JSON));
 
-		List<Map<String, Object>> budgets = client.getBudgets();
+		List<Budget> budgets = client.getBudgets();
 		assertThat(budgets).hasSize(1);
-		assertThat(budgets.get(0)).containsEntry("id", "b1").containsEntry("name", "My Budget");
+		assertThat(budgets.get(0).id()).isEqualTo("b1");
+		assertThat(budgets.get(0).name()).isEqualTo("My Budget");
 		server.verify();
 	}
 
@@ -161,9 +166,9 @@ class YnabClientTest {
 				.andRespond(withSuccess(wideBody, MediaType.APPLICATION_JSON));
 
 		client.getTransactionsSince("b1", "2024-01-01");
-		List<Map<String, Object>> narrow = client.getTransactionsSince("b1", "2026-01-01");
+		List<Transaction> narrow = client.getTransactionsSince("b1", "2026-01-01");
 		assertThat(narrow).hasSize(1);
-		assertThat(narrow.get(0)).containsEntry("id", "t2");
+		assertThat(narrow.get(0).id()).isEqualTo("t2");
 		server.verify();
 	}
 
@@ -218,10 +223,10 @@ class YnabClientTest {
 		Thread.sleep(500);
 		client.getTransactionsSince("b1", "2026-01-01");
 		Thread.sleep(600);
-		List<Map<String, Object>> refetched = client.getTransactionsSince("b1", "2026-01-01");
+		List<Transaction> refetched = client.getTransactionsSince("b1", "2026-01-01");
 
 		assertThat(refetched).hasSize(1);
-		assertThat(refetched.get(0)).containsEntry("id", "t-refetched");
+		assertThat(refetched.get(0).id()).isEqualTo("t-refetched");
 		server.verify();
 	}
 
@@ -247,9 +252,9 @@ class YnabClientTest {
 		server.expect(requestTo(BASE_URL + "/budgets"))
 				.andRespond(withSuccess("{\"data\":{\"budgets\":[{\"id\":\"b1\"}]}}", MediaType.APPLICATION_JSON));
 
-		List<Map<String, Object>> result = client.getBudgets();
+		List<Budget> result = client.getBudgets();
 		assertThat(result).hasSize(1);
-		assertThat(result.get(0)).containsEntry("id", "b1");
+		assertThat(result.get(0).id()).isEqualTo("b1");
 		server.verify();
 	}
 

@@ -1,12 +1,15 @@
 package com.johnanthony.ynab.tools;
 
 import com.johnanthony.ynab.client.YnabClient;
+import com.johnanthony.ynab.client.YnabModels.Account;
+import com.johnanthony.ynab.client.YnabModels.Budget;
+import com.johnanthony.ynab.client.YnabModels.Category;
+import com.johnanthony.ynab.client.YnabModels.CategoryGroup;
+import com.johnanthony.ynab.client.YnabModels.CurrencyFormat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -29,20 +32,23 @@ class BudgetToolsTest {
 		toolsNoDefault = new BudgetTools(new ToolUtils(client, ""));
 	}
 
-	private static Map<String, Object> m(Object... kv) {
-		Map<String, Object> out = new LinkedHashMap<>();
-		for (int i = 0; i < kv.length; i += 2) {
-			out.put((String) kv[i], kv[i + 1]);
-		}
-		return out;
+	private static Account account(String id, String name, String type, boolean onBudget, boolean closed, long balance, long cleared, long uncleared) {
+		return new Account(id, name, type, onBudget, closed, false, balance, cleared, uncleared);
+	}
+
+	private static CategoryGroup group(String name, boolean deleted, boolean hidden, List<Category> categories) {
+		return new CategoryGroup(null, name, deleted, hidden, categories);
+	}
+
+	private static Category category(String id, String name, boolean deleted, boolean hidden, long budgeted, long activity, long balance) {
+		return new Category(id, name, null, deleted, hidden, budgeted, activity, balance);
 	}
 
 	@Test
 	@DisplayName("listBudgets: projects to summary with currency_iso_code pulled from nested currency_format")
 	void listBudgetsReturnsSummaries() {
-		when(client.getBudgets()).thenReturn(List.of(m(
-				"id", "b1", "name", "My Budget", "last_modified_on", "2026-04-15T12:00:00Z",
-				"currency_format", m("iso_code", "USD"))));
+		when(client.getBudgets()).thenReturn(List.of(
+				new Budget("b1", "My Budget", "2026-04-15T12:00:00Z", new CurrencyFormat("USD"))));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listBudgets();
 		assertThat(result).hasSize(1);
@@ -55,9 +61,8 @@ class BudgetToolsTest {
 	@Test
 	@DisplayName("listBudgets: null currency_format yields null currency_iso_code without raising")
 	void listBudgetsHandlesNullCurrencyFormat() {
-		Map<String, Object> b = m("id", "b1", "name", "B", "last_modified_on", "t");
-		b.put("currency_format", null);
-		when(client.getBudgets()).thenReturn(List.of(b));
+		when(client.getBudgets()).thenReturn(List.of(
+				new Budget("b1", "B", "t", null)));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listBudgets();
 		assertThat(result.get(0)).containsEntry("currency_iso_code", null);
@@ -66,10 +71,8 @@ class BudgetToolsTest {
 	@Test
 	@DisplayName("listAccounts: formats balance/cleared/uncleared as currency strings; preserves type+on_budget+closed")
 	void listAccountsDefaultBudget() {
-		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(m(
-				"id", "a1", "name", "Checking", "type", "checking", "on_budget", true,
-				"closed", false, "deleted", false,
-				"balance", 125000, "cleared_balance", 120000, "uncleared_balance", 5000)));
+		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
+				account("a1", "Checking", "checking", true, false, 125000L, 120000L, 5000L)));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listAccounts(null, null);
 		assertThat(result).hasSize(1);
@@ -88,8 +91,8 @@ class BudgetToolsTest {
 	@DisplayName("listAccounts: closed accounts hidden by default — caller sees only actionable accounts")
 	void listAccountsFiltersClosedByDefault() {
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("id", "a1", "name", "Open", "type", "checking", "on_budget", true, "closed", false, "deleted", false, "balance", 0, "cleared_balance", 0, "uncleared_balance", 0),
-				m("id", "a2", "name", "Closed", "type", "checking", "on_budget", true, "closed", true, "deleted", false, "balance", 0, "cleared_balance", 0, "uncleared_balance", 0)));
+				account("a1", "Open", "checking", true, false, 0L, 0L, 0L),
+				account("a2", "Closed", "checking", true, true, 0L, 0L, 0L)));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listAccounts(null, null);
 		assertThat(result).extracting(a -> a.get("name")).containsExactly("Open");
@@ -99,8 +102,8 @@ class BudgetToolsTest {
 	@DisplayName("listAccounts: include_closed=true surfaces closed accounts alongside open — for historical reporting")
 	void listAccountsIncludeClosed() {
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("id", "a1", "name", "Open", "type", "checking", "on_budget", true, "closed", false, "deleted", false, "balance", 0, "cleared_balance", 0, "uncleared_balance", 0),
-				m("id", "a2", "name", "Closed", "type", "checking", "on_budget", true, "closed", true, "deleted", false, "balance", 0, "cleared_balance", 0, "uncleared_balance", 0)));
+				account("a1", "Open", "checking", true, false, 0L, 0L, 0L),
+				account("a2", "Closed", "checking", true, true, 0L, 0L, 0L)));
 
 		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.listAccounts(null, true);
 		assertThat(result).extracting(a -> a.get("name")).containsExactly("Open", "Closed");
@@ -119,11 +122,11 @@ class BudgetToolsTest {
 	@DisplayName("listCategories: groups by parent; formats budgeted/activity/balance; exposes milliunits; flags overdrawn when balance<0")
 	void listCategoriesGroupsAndFlags() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						m("id", "c1", "name", "Groceries", "deleted", false, "hidden", false, "budgeted", 50000, "activity", -42000, "balance", 8000),
-						m("id", "c2", "name", "Restaurants", "deleted", false, "hidden", false, "budgeted", 20000, "activity", -25000, "balance", -5000))),
-				m("name", "Credit Card Payments", "deleted", false, "hidden", false, "categories", List.of()),
-				m("name", "Hidden", "deleted", false, "hidden", true, "categories", List.of())));
+				group("Everyday", false, false, List.of(
+						category("c1", "Groceries", false, false, 50000L, -42000L, 8000L),
+						category("c2", "Restaurants", false, false, 20000L, -25000L, -5000L))),
+				group("Credit Card Payments", false, false, List.of()),
+				group("Hidden", false, true, List.of())));
 
 		Map<String, Object> result = (Map<String, Object>) tools.listCategories(null);
 		List<Map<String, Object>> groups = (List<Map<String, Object>>) result.get("groups");

@@ -2,6 +2,7 @@ package com.johnanthony.ynab.tools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.johnanthony.ynab.client.YnabClient;
+import com.johnanthony.ynab.client.YnabModels.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,21 +37,10 @@ class ExportToolsEdgeCasesTest {
 		toolsNoDefault = new ExportTools(new ToolUtils(client, ""), tmp.toString(), objectMapper);
 	}
 
-	private static Map<String, Object> tx(String date, long amount, String payee, String memo, String categoryName) {
-		Map<String, Object> t = new HashMap<>();
-		t.put("id", "t-" + date);
-		t.put("date", date);
-		t.put("amount", amount);
-		t.put("payee_name", payee);
-		t.put("memo", memo);
-		t.put("category_name", categoryName);
-		t.put("account_name", "Credit");
-		t.put("cleared", "cleared");
-		t.put("approved", true);
-		t.put("deleted", false);
-		t.put("transfer_account_id", null);
-		t.put("subtransactions", List.of());
-		return t;
+	private static Transaction tx(String date, long amount, String payee, String memo, String categoryName) {
+		return new Transaction("t-" + date, date, amount, memo, "cleared", true,
+				null, "Credit", null, payee, null, categoryName,
+				null, false, List.of());
 	}
 
 	@Test

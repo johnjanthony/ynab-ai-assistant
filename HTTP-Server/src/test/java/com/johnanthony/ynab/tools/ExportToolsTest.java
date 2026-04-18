@@ -3,6 +3,10 @@ package com.johnanthony.ynab.tools;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.johnanthony.ynab.client.YnabClient;
+import com.johnanthony.ynab.client.YnabModels.Category;
+import com.johnanthony.ynab.client.YnabModels.CategoryGroup;
+import com.johnanthony.ynab.client.YnabModels.Subtransaction;
+import com.johnanthony.ynab.client.YnabModels.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +16,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,21 +41,10 @@ class ExportToolsTest {
 		tools = new ExportTools(new ToolUtils(client, DEFAULT_BUDGET), tmp.toString(), objectMapper);
 	}
 
-	private static Map<String, Object> sampleTx(String date, long amount, String payee, String categoryName) {
-		Map<String, Object> t = new HashMap<>();
-		t.put("id", "t-" + date + "-" + payee);
-		t.put("date", date);
-		t.put("amount", amount);
-		t.put("payee_name", payee);
-		t.put("memo", null);
-		t.put("category_name", categoryName);
-		t.put("account_name", "Credit");
-		t.put("cleared", "cleared");
-		t.put("approved", true);
-		t.put("deleted", false);
-		t.put("transfer_account_id", null);
-		t.put("subtransactions", List.of());
-		return t;
+	private static Transaction sampleTx(String date, long amount, String payee, String categoryName) {
+		return new Transaction("t-" + date + "-" + payee, date, amount, null, "cleared", true,
+				null, "Credit", null, payee, null, categoryName,
+				null, false, List.of());
 	}
 
 	private static List<Map<String, String>> parseCsv(Path path) throws IOException {
@@ -126,8 +118,8 @@ class ExportToolsTest {
 	void filterInFilename() {
 		String grocUuid = "22222222-2222-2222-2222-222222222222";
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
-				Map.of("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
-						Map.of("id", grocUuid, "name", "Groceries", "deleted", false, "hidden", false)))));
+				new CategoryGroup(null, "Everyday", false, false, List.of(
+						new Category(grocUuid, "Groceries", null, false, false, null, null, null)))));
 		when(client.getCategoryTransactions(DEFAULT_BUDGET, grocUuid, "2026-01-01")).thenReturn(List.of(
 				sampleTx("2026-01-15", -5000L, "Aldi", "Groceries")));
 
@@ -141,32 +133,11 @@ class ExportToolsTest {
 	@Test
 	@DisplayName("expand_splits=true: one row per subtransaction; is_subtransaction column added to schema")
 	void expandSplits() {
-		Map<String, Object> split = new HashMap<>();
-		split.put("id", "tx-split");
-		split.put("date", "2026-01-10");
-		split.put("amount", -5000L);
-		split.put("payee_name", "Target");
-		split.put("memo", null);
-		split.put("category_name", "Split");
-		split.put("account_name", "Credit");
-		split.put("cleared", "cleared");
-		split.put("approved", true);
-		split.put("deleted", false);
-		split.put("transfer_account_id", null);
-		List<Map<String, Object>> subs = new ArrayList<>();
-		Map<String, Object> s1 = new HashMap<>();
-		s1.put("amount", -3000L);
-		s1.put("category_name", "Groceries");
-		s1.put("memo", null);
-		s1.put("deleted", false);
-		subs.add(s1);
-		Map<String, Object> s2 = new HashMap<>();
-		s2.put("amount", -2000L);
-		s2.put("category_name", "Household");
-		s2.put("memo", null);
-		s2.put("deleted", false);
-		subs.add(s2);
-		split.put("subtransactions", subs);
+		Transaction split = new Transaction("tx-split", "2026-01-10", -5000L, null, "cleared", true,
+				null, "Credit", null, "Target", null, "Split",
+				null, false, List.of(
+						new Subtransaction(null, -3000L, null, null, null, null, "Groceries", false),
+						new Subtransaction(null, -2000L, null, null, null, null, "Household", false)));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(split));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
@@ -194,7 +165,7 @@ class ExportToolsTest {
 	@Test
 	@DisplayName("10k row cap: larger result sets are truncated and truncated=true is reported")
 	void tenThousandCapTruncates() {
-		List<Map<String, Object>> many = new ArrayList<>();
+		List<Transaction> many = new ArrayList<>();
 		for (int i = 0; i < 12000; i++) {
 			int day = (i % 28) + 1;
 			String dayStr = day < 10 ? "0" + day : Integer.toString(day);
