@@ -17,6 +17,61 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Shared helpers used across every {@code @Tool} class. Kept as a grab-bag
+ * to keep the tool classes focused on their own business logic rather than
+ * on repeated plumbing.
+ *
+ * <h2>What lives here</h2>
+ * <ul>
+ *   <li><b>Budget resolution</b> — {@link #resolveBudgetId(String)} applies
+ *       the precedence rule "explicit argument &gt; {@code last-used}
+ *       sentinel or null → configured default &gt; null". Exhaustively
+ *       covered by {@code ToolUtilsBudgetIdTest}.</li>
+ *   <li><b>Error response builders</b> — {@link #badInput(String, String)},
+ *       {@link #missingBudget()}, {@link #errorFrom(Exception)} produce the
+ *       {@code {error: {type, message, field?, candidates?}}} shape that
+ *       tool callers (LLMs, MCP clients) parse. {@code errorFrom} maps
+ *       each {@link com.johnanthony.ynab.client.YnabError} subtype to its
+ *       string {@code type} marker; note there is no mapping for
+ *       {@code IllegalArgumentException} — tools that validate input
+ *       should call {@code badInput} directly rather than routing through
+ *       {@code errorFrom}.</li>
+ *   <li><b>Currency formatting</b> — {@link #formatCurrency(Object)}
+ *       renders milliunit integers as {@code $X.XX} with thousands
+ *       separators and a leading {@code -$} for negatives. Null-safe.</li>
+ *   <li><b>Date/month parsing</b> — {@link #parseDate(String)} and
+ *       {@link #parseMonth(String)} enforce the API's strict YYYY-MM-DD
+ *       and YYYY-MM(-01) formats, rejecting calendar-impossible dates
+ *       (not just malformed strings). {@code parseMonth} passes through
+ *       the literal {@code "current"} sentinel that YNAB's month endpoint
+ *       accepts.</li>
+ *   <li><b>Name resolution</b> — {@link #resolveAccount(String, String)}
+ *       and {@link #resolveCategory(String, String)} accept either a UUID
+ *       (regex-validated) or a case-insensitive substring of the entity
+ *       name, and return either an id/name pair or a structured
+ *       {@code BadInput} error with up to 10 candidate names for LLM
+ *       self-correction. Category resolution skips system groups
+ *       ({@link #SYSTEM_CATEGORY_GROUPS}) so "Visa" resolves to the
+ *       user's Visa spending category, not the Credit Card Payments
+ *       bucket.</li>
+ *   <li><b>Transaction row formatting</b> —
+ *       {@link #formatTransactionRow(com.johnanthony.ynab.client.YnabModels.Transaction)}
+ *       projects a record to the LLM-friendly map shape used by
+ *       {@code findLastTransactions} and {@code searchTransactions}.
+ *       {@code reconciled} is treated as a stricter form of
+ *       {@code cleared=true}, not a separate state.</li>
+ *   <li><b>Scheduled-transaction frequency expansion</b> —
+ *       {@link #expandOccurrences(String, java.time.LocalDate, java.time.LocalDate)}
+ *       turns a single {@code date_next + frequency} into the concrete
+ *       dates within a window. Calendar math is load-bearing here:
+ *       {@code monthly} starting on Jan 31 must re-anchor to the original
+ *       start each iteration (Feb 28 clamp, then Mar 31 again, no
+ *       permanent drift); {@code twiceAMonth} on the 31st likewise
+ *       re-derives the anchor each month. {@code ToolUtilsFrequencyTest}
+ *       locks these invariants down with 15 tests.</li>
+ * </ul>
+ */
 @Component
 public class ToolUtils {
 

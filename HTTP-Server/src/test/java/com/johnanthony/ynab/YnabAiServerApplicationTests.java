@@ -42,4 +42,23 @@ class YnabAiServerApplicationTests {
 				.as("count drift here means a @Tool method was added, removed, or renamed and the README's '11 Financial Tools' claim is stale")
 				.hasSize(11);
 	}
+
+	@Test
+	@DisplayName("Registered tool names match the README's documented surface exactly — catches rename drift that would silently break CLIs")
+	void toolCallbackProviderExposesDocumentedNames() {
+		assertThat(toolCallbackProvider.getToolCallbacks())
+				.extracting(cb -> cb.getToolDefinition().name())
+				.containsExactlyInAnyOrder(
+						"listBudgets",
+						"listAccounts",
+						"listCategories",
+						"findLastTransactions",
+						"searchTransactions",
+						"spendingSummary",
+						"getMonthBudget",
+						"listScheduledTransactions",
+						"projectAccountBalance",
+						"exportTransactions",
+						"refreshBudgetCache");
+	}
 }

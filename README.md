@@ -4,7 +4,7 @@ Personal YNAB tooling: a robust Java Spring Boot server providing 11 financial t
 
 ## Repository Layout
 
-```
+```text
 YNAB/
   HTTP-Server/          Java Spring Boot server (Primary)
                         REST chat endpoint (for Chrome extension)
@@ -22,7 +22,7 @@ YNAB/
 ## Status
 
 | Component | Status |
-|---|---|
+| --- | --- |
 | `HTTP-Server/` Java server | ✅ Production — 11 tools, REST + MCP-SSE, Windows Service |
 | `extension/` Chrome extension | ✅ Production — Floating panel, resizable, dark mode |
 | `MCP/` Python server | ⚠️ Legacy — Superseded by Java implementation |
@@ -55,7 +55,7 @@ The **CLI acts as the AI brain**. The Java server is a pure **data provider**, e
 Set at **System level** (not User level) so the Windows Service can read them. After changing any variable, restart the service.
 
 | Variable | Required | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `YNAB_PERSONAL_TOKEN` | ✅ | YNAB Personal Access Token |
 | `YNAB_DEFAULT_BUDGET_ID` | ✅ | Default budget UUID (or `last-used`) |
 | `GEMINI_API_KEY` | ✅ | Gemini API key — used by the Chrome extension (Agentic Mode) |
@@ -80,16 +80,17 @@ The Java server runs as a background Windows Service managed by [WinSW](https://
 
 Run from `C:\Work\YNAB\`:
 
-```
+```bat
 rebuild_and_restart.bat
 ```
 
 This stops the service, rebuilds the Maven project, and restarts the service in one step.
+
 > **Note:** If the build fails with a "file in use" error, run as **Administrator** to allow force-killing any orphaned `java.exe` processes.
 
 ### Logs
 
-```
+```text
 HTTP-Server/logs/ynab-ai-server.out.log
 HTTP-Server/logs/ynab-ai-server.err.log
 ```
@@ -101,16 +102,19 @@ HTTP-Server/logs/ynab-ai-server.err.log
 ### Claude Code
 
 Register globally (available in all your projects):
+
 ```bash
 claude mcp add ynab -s user --transport sse http://127.0.0.1:8765/mcp/sse
 ```
 
 Or for the current project only (stored in `.mcp.json`):
+
 ```bash
 claude mcp add ynab --transport sse http://127.0.0.1:8765/mcp/sse
 ```
 
 Verify:
+
 ```bash
 claude mcp list
 ```
@@ -118,11 +122,13 @@ claude mcp list
 ### Gemini CLI
 
 Add via command (project-level by default):
+
 ```bash
 gemini mcp add --transport sse ynab http://127.0.0.1:8765/mcp/sse
 ```
 
 Or add manually to `~/.gemini/settings.json` for global access:
+
 ```json
 {
   "mcpServers": {
@@ -134,7 +140,8 @@ Or add manually to `~/.gemini/settings.json` for global access:
 ```
 
 Verify inside Gemini CLI:
-```
+
+```text
 /mcp list
 ```
 
@@ -153,7 +160,7 @@ Verify inside Gemini CLI:
 
 The Gemini model used by the Chrome extension is set in:
 
-```
+```text
 HTTP-Server/src/main/resources/application.properties
 ```
 
@@ -161,44 +168,57 @@ HTTP-Server/src/main/resources/application.properties
 spring.ai.google.genai.chat.options.model=gemini-2.5-flash
 ```
 
-> **Note:** As of April 2026, `gemini-2.0-flash` has been retired. Use `gemini-2.5-flash` or `gemini-3.1-flash-lite-preview`.
+> **Note:** `gemini-2.0-flash` was retired in early 2026. Use `gemini-2.5-flash` or `gemini-3.1-flash-lite-preview`. Changing this property requires a **rebuild + service restart** — run `rebuild_and_restart.bat` from the repo root.
 
 ---
 
 ## 11 Financial Tools
 
-Exposed to all clients (Chrome extension, Claude Code, Gemini CLI):
+Exposed to all clients (Chrome extension, Claude Code, Gemini CLI). Tool names match what Spring AI registers and what the MCP clients see over the wire — use these exact names when referencing tools in prompts or scripts.
 
 | Tool | Description |
-|---|---|
-| `get_budgets` | List all available YNAB budgets |
-| `get_budget_summary` | High-level balance and overview |
-| `get_category_groups` | Spending categories and available balances |
-| `get_transactions` | Search/list transactions with filters |
-| `get_accounts` | Bank and credit card accounts |
-| `get_payees` | Frequently used payees |
-| `get_scheduled_transactions` | Upcoming bills and recurring payments |
-| `get_monthly_budget` | Budget details for a specific month |
-| `export_transactions` | Export data to CSV/JSON |
-| `analyze_spending` | Trends and outlier reports |
-| `forecast_balance` | Predict future balances from historical data |
+| --- | --- |
+| `listBudgets` | List all YNAB budgets (id, name, last-modified, currency). Call once per session when `budget_id` is unknown. |
+| `listAccounts` | List accounts for a budget with formatted balances; closed accounts hidden unless `include_closed=true`. |
+| `listCategories` | Category groups with budgeted/activity/balance for the current month; each category has an `overdrawn` bool. |
+| `findLastTransactions` | Most recent transactions whose payee/memo/category contains `query` (case-insensitive). Searches 365 days, widens to 3 years if empty. |
+| `searchTransactions` | Structured transaction search: filter by `query`, `start_date`/`end_date`, `account`, `category`, `min_amount`/`max_amount` (magnitude), `limit` (1–200). |
+| `spendingSummary` | Aggregate spending over a date range. `group_by` = `category` \| `payee` \| `month`. Refunds net in category; income → `inflow_total`; transfers excluded. |
+| `getMonthBudget` | Retrospective budget-vs-actual for a month. `month` accepts `YYYY-MM`, `YYYY-MM-01`, or `current`. |
+| `listScheduledTransactions` | Upcoming scheduled transactions through today + `days_ahead` (1–365). Recurring frequencies expanded into individual occurrences. |
+| `projectAccountBalance` | Project balance(s) forward by applying scheduled transactions through `through_date`. Reports per-account starting/ending/min balances and a `below_zero` flag. |
+| `exportTransactions` | Write transactions to a CSV or JSON file on disk. `expand_splits` unpacks subtransactions; `fields` projects columns. Returns metadata + first-row preview. |
+| `refreshBudgetCache` | Drop the server-side cache for a budget so the next query refetches fresh. Use after web-app edits or when results look stale. |
+
+> The list above is test-enforced. [`YnabAiServerApplicationTests.toolCallbackProviderExposesDocumentedNames`](HTTP-Server/src/test/java/com/johnanthony/ynab/YnabAiServerApplicationTests.java) asserts exactly these 11 names are registered — any rename or addition that skips this README will fail CI.
 
 ---
 
 ## Troubleshooting
 
 ### Model Not Found (404)
+
 The model ID in `application.properties` may be retired. Check [Google AI Studio](https://aistudio.google.com/) for current model IDs.
 
 ### API Quota Exceeded (429)
+
 - Ensure a **Billing Account** is linked to your Google Cloud project.
 - New projects can take up to 24 hours for quota to propagate.
 - The Gemini API key is **only** used by the Chrome extension — Claude Code and Gemini CLI use their own quotas.
 
 ### Build Fails (File In Use)
+
 A ghost `java.exe` process is holding the JAR. Run `rebuild_and_restart.bat` as **Administrator** to force-kill it, or manually kill `java.exe` in Task Manager and retry normally.
 
 ### Claude Code Can't Connect
+
 - Ensure the Windows Service is running: `.\winsw\ynab-ai-server.exe start`
 - Use `--transport sse` in the `claude mcp add` command (omitting this causes a Windows filename error)
 - Try `127.0.0.1` instead of `localhost` to bypass local DNS quirks
+
+---
+
+## Further Reading
+
+- **[docs/testing-gaps.md](docs/testing-gaps.md)** — what is and isn't covered by the automated test suite, and the remediation plan if the Gemini integration gap ever bites.
+- **[docs/ynab_ai_assistant_plan.md](docs/ynab_ai_assistant_plan.md)** — original implementation plan (historical; details on phases and architecture decisions).

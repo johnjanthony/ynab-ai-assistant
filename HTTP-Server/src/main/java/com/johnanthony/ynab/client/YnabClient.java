@@ -26,6 +26,48 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+/**
+ * HTTP client for the YNAB v1 REST API with per-budget caching, a retry
+ * policy for transient failures, and typed envelope deserialization.
+ *
+ * <h2>Caching</h2>
+ * Keyed on {@code [endpoint-family, budgetId, …]} tuples in a
+ * {@link java.util.concurrent.ConcurrentHashMap} with a TTL of
+ * {@code ynab.cache-ttl-seconds} (default 300s). On any
+ * {@link YnabError} the budget's entire cache family is invalidated —
+ * a 404 on {@code /budgets/{id}} implies the budget has moved or been
+ * deleted, so other cached data for that budget is no longer trustworthy.
+ *
+ * <h2>Superset reuse (the non-obvious bit)</h2>
+ * {@link #getTransactionsSince(String, String)} serves a narrower window
+ * from a cached wider window when available: if {@code since=2024-01-01}
+ * is cached, a later query for {@code since=2026-01-01} is satisfied by
+ * filtering the wider entry in memory rather than refetching. Critically,
+ * the filtered entry is stored back in the cache <b>with the wider
+ * entry's {@code fetchedAtNanos}</b> — so TTL still bounds the effective
+ * age at one window, not two. Without this inheritance, rapid narrow
+ * queries could indefinitely refresh the derived entry's timestamp and
+ * serve data arbitrarily older than the cache TTL claims to allow.
+ * {@code YnabClientTest.supersetReuseInheritsWiderTimestamp} locks this
+ * invariant down.
+ *
+ * <h2>Retry policy</h2>
+ * 429 and 5xx responses trigger up to {@code retries} attempts. Honors
+ * the upstream {@code Retry-After} header when present; otherwise uses
+ * exponential backoff ({@code 2^attempt + jitter}). 4xx responses other
+ * than 429 are non-retryable and propagate immediately as domain
+ * exceptions. Retry count is hard-coded at 3 today; see
+ * {@code docs/testing-gaps.md} for why that isn't injectable.
+ *
+ * <h2>Error translation</h2>
+ * HTTP status codes are mapped to {@link YnabError} subclasses by
+ * {@link #get(String, org.springframework.util.MultiValueMap, Class)}:
+ * 401 → {@code InvalidTokenError}, 404 → {@code NotFoundError},
+ * 429 (after exhausted retries) → {@code RateLimitError}, 403/5xx →
+ * {@code UpstreamError}. Error-body {@code detail} and {@code name}
+ * fields are extracted into the exception message via
+ * {@link #ynabDetail(java.util.Map)}.
+ */
 @Component
 @SuppressWarnings("unchecked")
 public class YnabClient {

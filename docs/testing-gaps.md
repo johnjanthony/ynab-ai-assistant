@@ -1,7 +1,7 @@
 # Testing gaps — knowingly uncovered behaviour
 
 **Scope:** `HTTP-Server/` Java server.
-**Status:** 171 automated tests across unit and Spring Boot smoke tiers. This doc captures what is **deliberately not covered** and what would change that.
+**Status:** 170+ automated tests across unit and Spring Boot smoke tiers (exact count drifts as tests are added; run `mvn test` for the current total). This doc captures what is **deliberately not covered** and what would change that.
 
 The gap worth knowing about is the **real Gemini interaction + Spring AI tool-call loop**. Everything else is either directly covered or has a cheap-to-add cover if it becomes load-bearing. This doc exists so that the next time chat appears to "just stop working" after a dependency bump, the starting point is obvious.
 
@@ -10,7 +10,7 @@ The gap worth knowing about is the **real Gemini interaction + Spring AI tool-ca
 ## What IS covered
 
 | Concern | How | Where |
-|---|---|---|
+| --- | --- | --- |
 | Tool method correctness (Java-level) | Unit tests mocking `YnabClient`; every invariant from the original Python suite ported | `src/test/java/com/johnanthony/ynab/tools/*Test.java` |
 | Typed exception classification (429, API-key, generic) | Direct unit tests of the static translator | [AiExceptionTranslatorTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/service/AiExceptionTranslatorTest.java) |
 | `ProblemDetail` mapping per exception type | Direct unit tests of the advice | [ChatExceptionHandlerTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/controller/ChatExceptionHandlerTest.java) |
