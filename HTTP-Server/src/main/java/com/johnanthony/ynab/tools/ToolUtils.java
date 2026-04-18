@@ -29,10 +29,6 @@ public class ToolUtils {
         return ynabClient;
     }
 
-    public String getExportDir(@Value("${ynab.export-dir:C:/Work/YNAB/exports}") String exportDir) {
-        return exportDir;
-    }
-
     public String resolveBudgetId(String budgetId) {
         if (budgetId != null && !budgetId.isEmpty() && !budgetId.equals("last-used")) {
             return budgetId;

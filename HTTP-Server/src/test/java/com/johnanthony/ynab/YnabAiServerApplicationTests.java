@@ -1,0 +1,43 @@
+package com.johnanthony.ynab;
+
+import com.johnanthony.ynab.tools.YnabToolBean;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(
+		webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = {
+				"ynab.personal-token=test-token",
+				"spring.ai.google.genai.api-key=test-key"
+		}
+)
+class YnabAiServerApplicationTests {
+
+	@Autowired
+	private List<YnabToolBean> toolBeans;
+
+	@Autowired
+	private ToolCallbackProvider toolCallbackProvider;
+
+	@Test
+	@DisplayName("Spring context loads: all 5 tool beans discovered via the YnabToolBean marker")
+	void contextLoadsAndDiscoversToolBeans() {
+		assertThat(toolBeans).hasSize(5);
+		assertThat(toolBeans).extracting(b -> b.getClass().getSimpleName())
+				.containsExactlyInAnyOrder("BudgetTools", "CacheTools", "ExportTools", "ForecastTools", "ForensicsTools");
+	}
+
+	@Test
+	@DisplayName("ToolCallbackProvider is wired and registers every @Tool-annotated method from the marker beans")
+	void toolCallbackProviderIsWired() {
+		assertThat(toolCallbackProvider).isNotNull();
+		assertThat(toolCallbackProvider.getToolCallbacks()).isNotEmpty();
+	}
+}

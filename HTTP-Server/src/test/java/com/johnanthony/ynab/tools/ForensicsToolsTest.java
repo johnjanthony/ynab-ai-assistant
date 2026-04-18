@@ -381,6 +381,40 @@ class ForensicsToolsTest {
 	}
 
 	@Test
+	@DisplayName("spendingSummary: null category_name + filter_category — non-split tx excluded gracefully (no NPE)")
+	void spendingSummaryFilterCategoryNullCategoryNameNoNpe() {
+		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
+				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
+						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false)))));
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-02-01")).thenReturn(List.of(
+				tx("2026-02-05", -1500L, "Mystery", null, null, null)));
+
+		Map<String, Object> result = (Map<String, Object>) tools.spendingSummary("2026-02-01", "2026-02-28", "category", null, "Groceries", null, null);
+
+		assertThat((List<?>) result.get("rows")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("spendingSummary: split with null-category sub + filter_category — null sub skipped (no NPE)")
+	void spendingSummaryFilterCategorySplitSubWithNullCategoryNoNpe() {
+		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(
+				m("name", "Everyday", "deleted", false, "hidden", false, "categories", List.of(
+						m("id", "c-groc", "name", "Groceries", "deleted", false, "hidden", false)))));
+		Map<String, Object> orphan = sub(-5000L, null, null);
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-02-01")).thenReturn(List.of(
+				splitTx("2026-02-10", -25000L, "Costco", List.of(
+						sub(-20000L, "Groceries", "c-groc"),
+						orphan))));
+
+		Map<String, Object> result = (Map<String, Object>) tools.spendingSummary("2026-02-01", "2026-02-28", "category", null, "Groceries", null, null);
+
+		List<Map<String, Object>> rows = (List<Map<String, Object>>) result.get("rows");
+		Map<String, Long> totals = new HashMap<>();
+		for (Map<String, Object> r : rows) totals.put((String) r.get("key"), (Long) r.get("total_milliunits"));
+		assertThat(totals).containsExactly(Map.entry("Groceries", 20000L));
+	}
+
+	@Test
 	@DisplayName("spendingSummary: filter_category for splits — matching subs contribute (Costco-style split regression)")
 	void spendingSummaryFilterCategoryIncludesMatchingSplitSubs() {
 		when(client.getCategories(DEFAULT_BUDGET)).thenReturn(List.of(

@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 
 @Component
 @SuppressWarnings("unchecked")
-public class ForensicsTools {
+public class ForensicsTools implements YnabToolBean {
 
     private final ToolUtils utils;
     private final YnabClient client;
@@ -347,7 +347,7 @@ public class ForensicsTools {
             long matchingAmount = 0;
             for (Map<String, Object> sub : subs) {
                 if (Boolean.TRUE.equals(sub.get("deleted"))) continue;
-                String subCat = (String) sub.getOrDefault("category_name", "");
+                String subCat = strOrEmpty(sub, "category_name");
                 if (subCat.toLowerCase().contains(needle)) {
                     matchingAmount += ((Number) sub.getOrDefault("amount", 0)).longValue();
                 }
@@ -357,7 +357,7 @@ public class ForensicsTools {
         }
 
         if (needle != null) {
-            String parentCat = (String) tx.getOrDefault("category_name", "");
+            String parentCat = strOrEmpty(tx, "category_name");
             if (!parentCat.toLowerCase().contains(needle)) return List.of();
         }
         return List.of(Map.entry(key, ((Number) tx.getOrDefault("amount", 0)).longValue()));
@@ -371,20 +371,25 @@ public class ForensicsTools {
             List<Map.Entry<String, Long>> units = new ArrayList<>();
             for (Map<String, Object> sub : subs) {
                 if (Boolean.TRUE.equals(sub.get("deleted"))) continue;
-                String subCat = (String) sub.getOrDefault("category_name", "");
+                String subCat = strOrEmpty(sub, "category_name");
                 if (needle != null && !subCat.toLowerCase().contains(needle)) continue;
-                
-                String k = "category".equals(groupBy) ? subCat : (String) tx.getOrDefault("payee_name", "");
-                units.add(Map.entry(k != null ? k : "", ((Number) sub.getOrDefault("amount", 0)).longValue()));
+
+                String k = "category".equals(groupBy) ? subCat : strOrEmpty(tx, "payee_name");
+                units.add(Map.entry(k, ((Number) sub.getOrDefault("amount", 0)).longValue()));
             }
             return units;
         }
 
-        String parentCat = (String) tx.getOrDefault("category_name", "");
+        String parentCat = strOrEmpty(tx, "category_name");
         if (needle != null && !parentCat.toLowerCase().contains(needle)) return List.of();
-        
-        String k = "category".equals(groupBy) ? parentCat : (String) tx.getOrDefault("payee_name", "");
-        return List.of(Map.entry(k != null ? k : "", ((Number) tx.getOrDefault("amount", 0)).longValue()));
+
+        String k = "category".equals(groupBy) ? parentCat : strOrEmpty(tx, "payee_name");
+        return List.of(Map.entry(k, ((Number) tx.getOrDefault("amount", 0)).longValue()));
+    }
+
+    private static String strOrEmpty(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        return v == null ? "" : v.toString();
     }
 
     @Tool(description = "Retrospective budget-vs-actual for a month. month accepts YYYY-MM, YYYY-MM-01, or 'current'. Pass budget_id to target a specific budget.")

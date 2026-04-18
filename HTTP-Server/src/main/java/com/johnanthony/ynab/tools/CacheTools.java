@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class CacheTools {
+public class CacheTools implements YnabToolBean {
 
     private final ToolUtils utils;
     private final YnabClient client;

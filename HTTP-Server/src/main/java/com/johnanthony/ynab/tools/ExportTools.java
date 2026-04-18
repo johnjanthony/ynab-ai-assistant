@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 @Component
 @SuppressWarnings("unchecked")
-public class ExportTools {
+public class ExportTools implements YnabToolBean {
 
     private final ToolUtils utils;
     private final YnabClient client;

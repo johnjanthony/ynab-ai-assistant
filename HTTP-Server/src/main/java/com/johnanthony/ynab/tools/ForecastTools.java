@@ -11,7 +11,7 @@ import java.util.*;
 
 @Component
 @SuppressWarnings("unchecked")
-public class ForecastTools {
+public class ForecastTools implements YnabToolBean {
 
     private final ToolUtils utils;
     private final YnabClient client;

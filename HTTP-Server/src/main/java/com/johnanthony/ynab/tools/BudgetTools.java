@@ -14,7 +14,7 @@ import java.util.Set;
 
 @Component
 @SuppressWarnings("unchecked")
-public class BudgetTools {
+public class BudgetTools implements YnabToolBean {
 
     private final ToolUtils utils;
     private final YnabClient client;
