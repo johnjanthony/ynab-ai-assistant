@@ -32,11 +32,11 @@ import java.util.Set;
  *       {@link #missingBudget()}, {@link #errorFrom(Exception)} produce the
  *       {@code {error: {type, message, field?, candidates?}}} shape that
  *       tool callers (LLMs, MCP clients) parse. {@code errorFrom} maps
- *       each {@link com.johnanthony.ynab.client.YnabError} subtype to its
- *       string {@code type} marker; note there is no mapping for
- *       {@code IllegalArgumentException} — tools that validate input
- *       should call {@code badInput} directly rather than routing through
- *       {@code errorFrom}.</li>
+ *       {@link com.johnanthony.ynab.client.YnabError} subtypes and
+ *       {@link BadInputException} each to their respective {@code type}
+ *       marker; a bubbled {@code BadInputException} preserves its
+ *       {@code field} and {@code candidates} in the response, matching
+ *       what {@link #badInput} would have produced synchronously.</li>
  *   <li><b>Currency formatting</b> — {@link #formatCurrency(Object)}
  *       renders milliunit integers as {@code $X.XX} with thousands
  *       separators and a leading {@code -$} for negatives. Null-safe.</li>
@@ -120,6 +120,9 @@ public class ToolUtils {
 	}
 
 	public Map<String, Object> errorFrom(Exception exc) {
+		if (exc instanceof BadInputException bie) {
+			return badInput(bie.getMessage(), bie.field(), bie.candidates());
+		}
 		String type = "UpstreamError";
 		if (exc instanceof YnabError.InvalidTokenError) type = "InvalidToken";
 		else if (exc instanceof YnabError.NotFoundError) type = "NotFound";
@@ -139,12 +142,12 @@ public class ToolUtils {
 
 	public String parseDate(String value) {
 		if (value == null || !value.matches("^\\d{4}-\\d{2}-\\d{2}$")) {
-			throw new IllegalArgumentException("Date must be YYYY-MM-DD, got: " + value);
+			throw new BadInputException("Date must be YYYY-MM-DD, got: " + value);
 		}
 		try {
 			LocalDate.parse(value);
 		} catch (DateTimeParseException exc) {
-			throw new IllegalArgumentException("Invalid calendar date: " + value + " (" + exc.getMessage() + ")", exc);
+			throw new BadInputException("Invalid calendar date: " + value + " (" + exc.getMessage() + ")", null, null, exc);
 		}
 		return value;
 	}
@@ -157,7 +160,7 @@ public class ToolUtils {
 		if (value != null && value.matches("^\\d{4}-\\d{2}$")) {
 			return parseDate(value + "-01");
 		}
-		throw new IllegalArgumentException("Month must be 'current', YYYY-MM, or YYYY-MM-01 (day must be 01); got: " + value);
+		throw new BadInputException("Month must be 'current', YYYY-MM, or YYYY-MM-01 (day must be 01); got: " + value);
 	}
 
 	public record ResolveResult(String id, String name, Map<String, Object> error) {}

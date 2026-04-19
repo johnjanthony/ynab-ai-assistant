@@ -56,20 +56,20 @@ class ToolUtilsFormattingTest {
 	@DisplayName("parseDate: non-ISO formats (MM/DD/YYYY) are rejected with a hint at the expected shape")
 	void parseDateInvalidFormat() {
 		assertThatThrownBy(() -> utils.parseDate("04/16/2026"))
-				.isInstanceOf(IllegalArgumentException.class)
+				.isInstanceOf(BadInputException.class)
 				.hasMessageContaining("YYYY-MM-DD");
 	}
 
 	@Test
 	@DisplayName("parseDate: calendar-impossible dates (month 13) are rejected — real calendar validation, not just format")
 	void parseDateInvalidMonth() {
-		assertThatThrownBy(() -> utils.parseDate("2026-13-01")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> utils.parseDate("2026-13-01")).isInstanceOf(BadInputException.class);
 	}
 
 	@Test
 	@DisplayName("parseDate: empty string is rejected outright — no silent default")
 	void parseDateEmpty() {
-		assertThatThrownBy(() -> utils.parseDate("")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> utils.parseDate("")).isInstanceOf(BadInputException.class);
 	}
 
 	@Test
@@ -93,18 +93,18 @@ class ToolUtilsFormattingTest {
 	@Test
 	@DisplayName("parseMonth: YNAB requires day=01; other days rejected to prevent silent off-by-one")
 	void parseMonthInvalidDay() {
-		assertThatThrownBy(() -> utils.parseMonth("2026-03-15")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> utils.parseMonth("2026-03-15")).isInstanceOf(BadInputException.class);
 	}
 
 	@Test
 	@DisplayName("parseMonth: free-text month names are rejected — only ISO and 'current'")
 	void parseMonthInvalidFormat() {
-		assertThatThrownBy(() -> utils.parseMonth("March 2026")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> utils.parseMonth("March 2026")).isInstanceOf(BadInputException.class);
 	}
 
 	@Test
 	@DisplayName("parseMonth: empty string is rejected — no silent default")
 	void parseMonthEmpty() {
-		assertThatThrownBy(() -> utils.parseMonth("")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> utils.parseMonth("")).isInstanceOf(BadInputException.class);
 	}
 }

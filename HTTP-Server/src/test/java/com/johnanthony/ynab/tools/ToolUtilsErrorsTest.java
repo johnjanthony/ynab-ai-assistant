@@ -51,4 +51,34 @@ class ToolUtilsErrorsTest {
 		assertThat(inner).containsEntry("field", "account");
 		assertThat(inner).containsEntry("candidates", List.of("Checking", "Checking Savings"));
 	}
+
+	@Test
+	@DisplayName("errorFrom: BadInputException maps to BadInput — bubbled validation errors classify correctly without explicit catch-and-badInput at every call site")
+	void errorFromBadInputExceptionMinimal() {
+		Map<String, Object> out = utils.errorFrom(new BadInputException("Date must be YYYY-MM-DD, got: 04/16/2026"));
+		Map<String, Object> inner = (Map<String, Object>) out.get("error");
+		assertThat(inner).containsEntry("type", "BadInput");
+		assertThat(inner).containsEntry("message", "Date must be YYYY-MM-DD, got: 04/16/2026");
+		assertThat(inner).doesNotContainKey("field");
+		assertThat(inner).doesNotContainKey("candidates");
+	}
+
+	@Test
+	@DisplayName("errorFrom: BadInputException carrying field + candidates preserves both in the response — matches the shape badInput() would have produced synchronously")
+	void errorFromBadInputExceptionFull() {
+		BadInputException exc = new BadInputException("ambiguous account", "account", List.of("Checking", "Checking Savings"));
+		Map<String, Object> out = utils.errorFrom(exc);
+		Map<String, Object> inner = (Map<String, Object>) out.get("error");
+		assertThat(inner).containsEntry("type", "BadInput");
+		assertThat(inner).containsEntry("message", "ambiguous account");
+		assertThat(inner).containsEntry("field", "account");
+		assertThat(inner).containsEntry("candidates", List.of("Checking", "Checking Savings"));
+	}
+
+	@Test
+	@DisplayName("parseDate throws BadInputException (not IllegalArgumentException) so bubbled validation errors route through errorFrom correctly")
+	void parseDateThrowsBadInputException() {
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> utils.parseDate("04/16/2026"))
+				.isInstanceOf(BadInputException.class);
+	}
 }
