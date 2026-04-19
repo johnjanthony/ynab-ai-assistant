@@ -55,4 +55,15 @@ class ToolUtilsTransactionFormatTest {
 
 		assertThat(utils.formatTransactionRow(raw)).containsEntry("cleared", true);
 	}
+
+	@Test
+	@DisplayName("formatTransactionRow exposes raw cleared_status ('cleared'/'uncleared'/'reconciled') alongside the collapsed boolean — lets agents distinguish reconciled from cleared")
+	void formatTransactionRowExposesClearedStatus() {
+		assertThat(utils.formatTransactionRow(tx("cleared", true, -100L, "P", null, "C", "A")))
+				.containsEntry("cleared_status", "cleared").containsEntry("cleared", true);
+		assertThat(utils.formatTransactionRow(tx("uncleared", true, -100L, "P", null, "C", "A")))
+				.containsEntry("cleared_status", "uncleared").containsEntry("cleared", false);
+		assertThat(utils.formatTransactionRow(tx("reconciled", true, -100L, "P", null, "C", "A")))
+				.containsEntry("cleared_status", "reconciled").containsEntry("cleared", true);
+	}
 }

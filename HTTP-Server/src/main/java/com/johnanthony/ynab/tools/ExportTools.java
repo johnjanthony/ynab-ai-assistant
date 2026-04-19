@@ -39,7 +39,7 @@ public class ExportTools implements YnabToolBean {
 
 	private static final List<String> DEFAULT_COLUMNS = List.of(
 			"date", "amount", "amount_milliunits", "payee_name",
-			"category_name", "account_name", "memo", "cleared", "approved"
+			"category_name", "account_name", "memo", "cleared", "cleared_status", "approved"
 	);
 
 	private static final int MAX_ROWS = 10000;
@@ -65,12 +65,21 @@ public class ExportTools implements YnabToolBean {
 		return String.join("_", parts) + "." + ext;
 	}
 
-	private List<Map<String, Object>> buildRows(List<Transaction> txns, String start, String end, boolean expandSplits) {
+	private List<Map<String, Object>> buildRows(List<Transaction> txns, String start, String end, boolean expandSplits, Boolean clearedFilter, Boolean approvedFilter) {
 		List<Map<String, Object>> rows = new ArrayList<>();
 		for (Transaction tx : txns) {
 			if (Boolean.TRUE.equals(tx.deleted())) continue;
 			String d = tx.date() != null ? tx.date() : "";
 			if (d.compareTo(start) < 0 || d.compareTo(end) > 0) continue;
+
+			if (clearedFilter != null) {
+				boolean isCleared = "cleared".equals(tx.cleared()) || "reconciled".equals(tx.cleared());
+				if (clearedFilter != isCleared) continue;
+			}
+			if (approvedFilter != null) {
+				boolean isApproved = Boolean.TRUE.equals(tx.approved());
+				if (approvedFilter != isApproved) continue;
+			}
 
 			List<Subtransaction> subs = tx.subtransactions();
 			if (expandSplits && subs != null && !subs.isEmpty() && "Split".equals(tx.categoryName())) {
@@ -85,8 +94,9 @@ public class ExportTools implements YnabToolBean {
 					r.put("category_name", sub.categoryName());
 					r.put("account_name", tx.accountName());
 					r.put("memo", sub.memo() != null ? sub.memo() : tx.memo());
-					String cleared = tx.cleared();
+					String cleared = tx.cleared() != null ? tx.cleared() : "";
 					r.put("cleared", "cleared".equals(cleared) || "reconciled".equals(cleared));
+					r.put("cleared_status", cleared);
 					r.put("approved", Boolean.TRUE.equals(tx.approved()));
 					r.put("is_subtransaction", true);
 					rows.add(r);
@@ -101,8 +111,9 @@ public class ExportTools implements YnabToolBean {
 				r.put("category_name", tx.categoryName());
 				r.put("account_name", tx.accountName());
 				r.put("memo", tx.memo());
-				String cleared = tx.cleared();
+				String cleared = tx.cleared() != null ? tx.cleared() : "";
 				r.put("cleared", "cleared".equals(cleared) || "reconciled".equals(cleared));
+				r.put("cleared_status", cleared);
 				r.put("approved", Boolean.TRUE.equals(tx.approved()));
 				r.put("is_subtransaction", false);
 				rows.add(r);
@@ -136,13 +147,15 @@ public class ExportTools implements YnabToolBean {
 		}
 	}
 
-	@Tool(description = "Export transactions in a date range to a CSV or JSON file on disk. Use for charting and bulk analysis. Returns metadata only. expand_splits unpacks subtransactions into rows. fields overrides columns.")
+	@Tool(description = "Export transactions in a date range to a CSV or JSON file on disk. Use for charting and bulk analysis. Returns metadata only. expand_splits unpacks subtransactions into rows. fields overrides columns. cleared (true = cleared or reconciled only, false = uncleared only) and approved (true = approved only, false = needs-approval only) filter the exported rows.")
 	public Object exportTransactions(
 			@ToolParam(description = "ISO YYYY-MM-DD range (inclusive). Required.", required = true) String startDate,
 			@ToolParam(description = "ISO YYYY-MM-DD range (inclusive). Required.", required = true) String endDate,
 			@ToolParam(description = "UUID or 'last-used'; defaults to YNAB_DEFAULT_BUDGET_ID.", required = false) String budgetId,
 			@ToolParam(description = "UUID or name substring; routes to account endpoint.", required = false) String account,
 			@ToolParam(description = "UUID or name substring; routes to category endpoint.", required = false) String category,
+			@ToolParam(description = "true = cleared or reconciled only; false = uncleared only; omit for all", required = false) Boolean cleared,
+			@ToolParam(description = "true = approved only; false = needs-approval only; omit for all", required = false) Boolean approved,
 			@ToolParam(description = "unpack subtransactions into individual rows.", required = false) Boolean expandSplits,
 			@ToolParam(description = "optional column projection.", required = false) List<String> fields,
 			@ToolParam(description = "'csv' (default) or 'json'.", required = false) String format) {
@@ -191,7 +204,7 @@ public class ExportTools implements YnabToolBean {
 				raw = client.getTransactionsSince(bid, start);
 			}
 
-			List<Map<String, Object>> rows = buildRows(raw, start, end, expandSplits);
+			List<Map<String, Object>> rows = buildRows(raw, start, end, expandSplits, cleared, approved);
 			rows.sort(Comparator.comparing(r -> (String) r.get("date")));
 
 			boolean truncated = rows.size() > MAX_ROWS;

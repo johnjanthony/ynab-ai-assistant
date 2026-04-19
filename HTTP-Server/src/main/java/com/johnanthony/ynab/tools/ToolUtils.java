@@ -224,6 +224,7 @@ public class ToolUtils {
 		out.put("account_name", tx.accountName());
 		out.put("amount", formatCurrency(tx.amount()));
 		out.put("cleared", "cleared".equals(clearedStr) || "reconciled".equals(clearedStr));
+		out.put("cleared_status", clearedStr);
 		out.put("approved", Boolean.TRUE.equals(tx.approved()));
 		return out;
 	}

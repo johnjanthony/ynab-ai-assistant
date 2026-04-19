@@ -108,7 +108,7 @@ public class ForensicsTools implements YnabToolBean {
 				.collect(Collectors.toList());
 	}
 
-	@Tool(description = "Structured transaction search. Pass budget_id to target a specific budget. Filter by query (substring across payee/memo/category), start_date, end_date, account (UUID or name), category (UUID or name), min_amount, max_amount (magnitude-based, whole currency units), and limit (1-200).")
+	@Tool(description = "Structured transaction search. Pass budget_id to target a specific budget. Filter by query (substring across payee/memo/category), start_date, end_date, account (UUID or name), category (UUID or name), min_amount, max_amount (magnitude-based, whole currency units), cleared (true = cleared or reconciled only, false = uncleared only), approved (true = approved only, false = needs-approval only), and limit (1-200).")
 	public Object searchTransactions(
 			@ToolParam(description = "UUID or 'last-used'", required = false) String budgetId,
 			@ToolParam(description = "substring matched across payee/memo/category", required = false) String query,
@@ -118,6 +118,8 @@ public class ForensicsTools implements YnabToolBean {
 			@ToolParam(description = "UUID or name substring", required = false) String category,
 			@ToolParam(description = "whole currency units", required = false) Double minAmount,
 			@ToolParam(description = "whole currency units", required = false) Double maxAmount,
+			@ToolParam(description = "true = cleared or reconciled only; false = uncleared only; omit for all", required = false) Boolean cleared,
+			@ToolParam(description = "true = approved only; false = needs-approval only; omit for all", required = false) Boolean approved,
 			@ToolParam(description = "1-200, default 50", required = false) Integer limit) {
 
 		if (limit == null) limit = 50;
@@ -185,6 +187,15 @@ public class ForensicsTools implements YnabToolBean {
 				long magnitude = Math.abs(tx.amount() != null ? tx.amount() : 0L);
 				if (minMu != null && magnitude < minMu) continue;
 				if (maxMu != null && magnitude > maxMu) continue;
+
+				if (cleared != null) {
+					boolean isCleared = "cleared".equals(tx.cleared()) || "reconciled".equals(tx.cleared());
+					if (cleared != isCleared) continue;
+				}
+				if (approved != null) {
+					boolean isApproved = Boolean.TRUE.equals(tx.approved());
+					if (approved != isApproved) continue;
+				}
 
 				if (!needle.isEmpty() && !matchesQuery(tx, needle)) continue;
 				hits.add(tx);

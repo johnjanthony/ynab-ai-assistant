@@ -50,7 +50,7 @@ class ExportToolsEdgeCasesTest {
 				tx("2026-01-15", -1000L, "Smith, John & Co", null, "Misc")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, null, null);
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
 
 		String content = Files.readString(Path.of((String) result.get("path")));
 		assertThat(content).contains("\"Smith, John & Co\"");
@@ -63,7 +63,7 @@ class ExportToolsEdgeCasesTest {
 				tx("2026-01-15", -1000L, "The \"Best\" Store", null, "Misc")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, null, null);
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
 
 		String content = Files.readString(Path.of((String) result.get("path")));
 		assertThat(content).contains("\"The \"\"Best\"\" Store\"");
@@ -76,7 +76,7 @@ class ExportToolsEdgeCasesTest {
 				tx("2026-01-15", -1000L, "Payee", "line1\nline2", "Misc")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, null, null);
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
 
 		String content = Files.readString(Path.of((String) result.get("path")));
 		assertThat(content).contains("\"line1\nline2\"");
@@ -86,7 +86,7 @@ class ExportToolsEdgeCasesTest {
 	@DisplayName("end_date < start_date is rejected with BadInput (field=end_date)")
 	void rejectsEndBeforeStart() {
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-02-01", "2026-01-01", null, null, null, null, null, null);
+				"2026-02-01", "2026-01-01", null, null, null, null, null, null, null, null);
 
 		Map<String, Object> err = (Map<String, Object>) result.get("error");
 		assertThat(err).containsEntry("type", "BadInput").containsEntry("field", "end_date");
@@ -96,7 +96,7 @@ class ExportToolsEdgeCasesTest {
 	@DisplayName("fields projection: unknown column is rejected with BadInput and lists available columns")
 	void rejectsUnknownField() {
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, List.of("date", "bogus_column"), null);
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, List.of("date", "bogus_column"), null);
 
 		Map<String, Object> err = (Map<String, Object>) result.get("error");
 		assertThat(err).containsEntry("type", "BadInput").containsEntry("field", "fields");
@@ -107,7 +107,7 @@ class ExportToolsEdgeCasesTest {
 	@DisplayName("No budget_id and no default: returns structured missingBudget error with field=budget_id")
 	void missingBudgetReturnsBadInput() {
 		Map<String, Object> result = (Map<String, Object>) toolsNoDefault.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, null, null);
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
 
 		Map<String, Object> err = (Map<String, Object>) result.get("error");
 		assertThat(err).containsEntry("type", "BadInput").containsEntry("field", "budget_id");

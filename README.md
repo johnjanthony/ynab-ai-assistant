@@ -182,12 +182,12 @@ Exposed to all clients (Chrome extension, Claude Code, Gemini CLI). Tool names m
 | `listAccounts` | List accounts for a budget with formatted balances; closed accounts hidden unless `include_closed=true`. |
 | `listCategories` | Category groups with budgeted/activity/balance for the current month; each category has an `overdrawn` bool. |
 | `findLastTransactions` | Most recent transactions whose payee/memo/category contains `query` (case-insensitive). Searches 365 days, widens to 3 years if empty. |
-| `searchTransactions` | Structured transaction search: filter by `query`, `start_date`/`end_date`, `account`, `category`, `min_amount`/`max_amount` (magnitude), `limit` (1–200). |
+| `searchTransactions` | Structured transaction search: filter by `query`, `start_date`/`end_date`, `account`, `category`, `min_amount`/`max_amount` (magnitude), `cleared` (true = cleared/reconciled, false = uncleared), `approved` (true/false), `limit` (1–200). Each result row exposes `cleared` (boolean) + `cleared_status` (raw `"cleared"`/`"uncleared"`/`"reconciled"`) + `approved`. |
 | `spendingSummary` | Aggregate spending over a date range. `group_by` = `category` \| `payee` \| `month`. Refunds net in category; income → `inflow_total`; transfers excluded. |
 | `getMonthBudget` | Retrospective budget-vs-actual for a month. `month` accepts `YYYY-MM`, `YYYY-MM-01`, or `current`. |
 | `listScheduledTransactions` | Upcoming scheduled transactions through today + `days_ahead` (1–365). Recurring frequencies expanded into individual occurrences. |
 | `projectAccountBalance` | Project balance(s) forward by applying scheduled transactions through `through_date`. Reports per-account starting/ending/min balances and a `below_zero` flag. |
-| `exportTransactions` | Write transactions to a CSV or JSON file on disk. `expand_splits` unpacks subtransactions; `fields` projects columns. Returns metadata + first-row preview. |
+| `exportTransactions` | Write transactions to a CSV or JSON file on disk. Filters: `cleared` (true = cleared/reconciled only, false = uncleared only), `approved` (true/false). `expand_splits` unpacks subtransactions; `fields` projects columns. Default columns include `cleared` (bool) and `cleared_status` (raw 3-state). Returns metadata + first-row preview. |
 | `refreshBudgetCache` | Drop the server-side cache for a budget so the next query refetches fresh. Use after web-app edits or when results look stale. |
 
 > The list above is test-enforced. [`YnabAiServerApplicationTests.toolCallbackProviderExposesDocumentedNames`](HTTP-Server/src/test/java/com/johnanthony/ynab/YnabAiServerApplicationTests.java) asserts exactly these 11 names are registered — any rename or addition that skips this README will fail CI.

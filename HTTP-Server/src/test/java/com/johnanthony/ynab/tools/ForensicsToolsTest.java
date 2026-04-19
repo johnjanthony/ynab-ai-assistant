@@ -42,6 +42,12 @@ class ForensicsToolsTest {
 				null, false, List.of());
 	}
 
+	private static Transaction txWithFlags(String date, long amount, String payee, String clearedStatus, boolean approved) {
+		return new Transaction("t-" + date + "-" + payee, date, amount, null, clearedStatus, approved,
+				null, "A", null, payee, "c1", "X",
+				null, false, List.of());
+	}
+
 	private static Transaction txTransfer(String date, long amount, String payee, String transferAccountId) {
 		return new Transaction("t-" + date, date, amount, null, "cleared", true,
 				null, "A", null, payee, null, null,
@@ -523,7 +529,7 @@ class ForensicsToolsTest {
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-15", -4250L, "Chipotle", null, "c1", "Restaurants")));
 
-		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, null, null, null);
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, null, null, null, null, null);
 
 		assertThat(result).hasSize(1);
 		assertThat(result.get(0)).containsEntry("payee_name", "Chipotle");
@@ -540,7 +546,7 @@ class ForensicsToolsTest {
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-01", -1L, "SHOULD NOT APPEAR", null, null, null)));
 
-		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", "Credit", null, null, null, null);
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", "Credit", null, null, null, null, null, null);
 
 		List<String> payees = result.stream().map(r -> (String) r.get("payee_name")).toList();
 		assertThat(payees).contains("Chipotle").doesNotContain("SHOULD NOT APPEAR");
@@ -555,7 +561,7 @@ class ForensicsToolsTest {
 		when(client.getCategoryTransactions(DEFAULT_BUDGET, grocUuid, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-05", -5000L, "Aldi", null, grocUuid, "Groceries")));
 
-		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, "Groceries", null, null, null);
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, "Groceries", null, null, null, null, null);
 
 		assertThat(result).hasSize(1);
 	}
@@ -567,7 +573,7 @@ class ForensicsToolsTest {
 				tx("2026-01-05", -100L, "Aldi", null, "c1", "Groceries"),
 				tx("2026-01-07", -200L, "Amazon", "usb cable", "c2", "Household")));
 
-		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, "amazon", "2026-01-01", "2026-01-31", null, null, null, null, null);
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, "amazon", "2026-01-01", "2026-01-31", null, null, null, null, null, null, null);
 
 		List<String> payees = result.stream().map(r -> (String) r.get("payee_name")).toList();
 		assertThat(payees).containsExactly("Amazon");
@@ -581,7 +587,7 @@ class ForensicsToolsTest {
 				tx("2026-01-06", -150000L, "B", null, "c1", "X"),
 				tx("2026-01-07", -5000L, "C", null, "c1", "X")));
 
-		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, 10.0, 100.0, null);
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, 10.0, 100.0, null, null, null);
 
 		List<String> payees = result.stream().map(r -> (String) r.get("payee_name")).toList();
 		assertThat(payees).containsExactly("A");
@@ -594,7 +600,7 @@ class ForensicsToolsTest {
 				tx("2026-01-05", -1000L, "In range", null, "c1", "X"),
 				tx("2026-03-20", -1000L, "Out of range", null, "c1", "X")));
 
-		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-02-28", null, null, null, null, null);
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-02-28", null, null, null, null, null, null, null);
 
 		List<String> payees = result.stream().map(r -> (String) r.get("payee_name")).toList();
 		assertThat(payees).containsExactly("In range");
@@ -610,7 +616,7 @@ class ForensicsToolsTest {
 		}
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(many);
 
-		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, null, null, 3);
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, null, null, null, null, 3);
 
 		assertThat(result).hasSize(3);
 	}
@@ -618,7 +624,7 @@ class ForensicsToolsTest {
 	@Test
 	@DisplayName("searchTransactions: limit >200 rejected with BadInput")
 	void searchTransactionsRejectsBadLimit() {
-		Map<String, Object> result = (Map<String, Object>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, null, null, 201);
+		Map<String, Object> result = (Map<String, Object>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", null, null, null, null, null, null, 201);
 		assertThat((Map<String, Object>) result.get("error")).containsEntry("type", "BadInput");
 	}
 
@@ -629,9 +635,91 @@ class ForensicsToolsTest {
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
 				new com.johnanthony.ynab.client.YnabModels.Account(checkingUuid, "Checking", null, null, false, false, null, null, null)));
 
-		Map<String, Object> result = (Map<String, Object>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", "Nonexistent", null, null, null, null);
+		Map<String, Object> result = (Map<String, Object>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", "Nonexistent", null, null, null, null, null, null);
 
 		Map<String, Object> err = (Map<String, Object>) result.get("error");
 		assertThat(err).containsEntry("type", "BadInput").containsEntry("field", "account");
+	}
+
+	@Test
+	@DisplayName("searchTransactions cleared=true: only cleared OR reconciled rows — 'filter out uncleared' flow")
+	void searchTransactionsFilterClearedTrue() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "Alpha", "cleared", true),
+				txWithFlags("2026-01-06", -100L, "Beta", "uncleared", true),
+				txWithFlags("2026-01-07", -100L, "Gamma", "reconciled", true)));
+
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(
+				null, null, "2026-01-01", "2026-01-31", null, null, null, null, true, null, null);
+
+		assertThat(result).extracting(r -> r.get("payee_name")).containsExactlyInAnyOrder("Alpha", "Gamma");
+	}
+
+	@Test
+	@DisplayName("searchTransactions cleared=false: only uncleared rows — excludes reconciled too")
+	void searchTransactionsFilterClearedFalse() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "Alpha", "cleared", true),
+				txWithFlags("2026-01-06", -100L, "Beta", "uncleared", true),
+				txWithFlags("2026-01-07", -100L, "Gamma", "reconciled", true)));
+
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(
+				null, null, "2026-01-01", "2026-01-31", null, null, null, null, false, null, null);
+
+		assertThat(result).extracting(r -> r.get("payee_name")).containsExactly("Beta");
+	}
+
+	@Test
+	@DisplayName("searchTransactions approved=false: only needs-approval rows — 'which transactions need approval' flow")
+	void searchTransactionsFilterApprovedFalse() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "Approved", "cleared", true),
+				txWithFlags("2026-01-06", -100L, "NeedsApproval", "cleared", false)));
+
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(
+				null, null, "2026-01-01", "2026-01-31", null, null, null, null, null, false, null);
+
+		assertThat(result).extracting(r -> r.get("payee_name")).containsExactly("NeedsApproval");
+	}
+
+	@Test
+	@DisplayName("searchTransactions approved=true: only approved rows — complements approved=false")
+	void searchTransactionsFilterApprovedTrue() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "Approved", "cleared", true),
+				txWithFlags("2026-01-06", -100L, "NeedsApproval", "cleared", false)));
+
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(
+				null, null, "2026-01-01", "2026-01-31", null, null, null, null, null, true, null);
+
+		assertThat(result).extracting(r -> r.get("payee_name")).containsExactly("Approved");
+	}
+
+	@Test
+	@DisplayName("searchTransactions: cleared + approved filters compose (AND) — only rows matching both")
+	void searchTransactionsFilterClearedAndApprovedCompose() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "ClearedApproved", "cleared", true),
+				txWithFlags("2026-01-06", -100L, "ClearedUnapproved", "cleared", false),
+				txWithFlags("2026-01-07", -100L, "UnclearedApproved", "uncleared", true),
+				txWithFlags("2026-01-08", -100L, "UnclearedUnapproved", "uncleared", false)));
+
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(
+				null, null, "2026-01-01", "2026-01-31", null, null, null, null, true, false, null);
+
+		assertThat(result).extracting(r -> r.get("payee_name")).containsExactly("ClearedUnapproved");
+	}
+
+	@Test
+	@DisplayName("searchTransactions: output always exposes cleared_status raw string (agent can distinguish reconciled from cleared even without filtering)")
+	void searchTransactionsExposesClearedStatus() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "A", "reconciled", true)));
+
+		List<Map<String, Object>> result = (List<Map<String, Object>>) tools.searchTransactions(
+				null, null, "2026-01-01", "2026-01-31", null, null, null, null, null, null, null);
+
+		assertThat(result).hasSize(1);
+		assertThat(result.get(0)).containsEntry("cleared_status", "reconciled").containsEntry("cleared", true);
 	}
 }

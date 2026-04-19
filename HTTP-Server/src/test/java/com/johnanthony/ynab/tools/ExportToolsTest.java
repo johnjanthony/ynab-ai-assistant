@@ -71,7 +71,7 @@ class ExportToolsTest {
 				sampleTx("2026-02-03", -3150L, "Panera", "Restaurants")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-02-28", null, null, null, null, null, null);
+				"2026-01-01", "2026-02-28", null, null, null, null, null, null, null, null);
 
 		assertThat(result).containsEntry("count", 2).containsEntry("truncated", false);
 		List<String> cols = (List<String>) result.get("columns");
@@ -91,7 +91,7 @@ class ExportToolsTest {
 				sampleTx("2026-01-15", -4250L, "Chipotle", "Restaurants")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, null, "json");
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, "json");
 
 		assertThat((String) result.get("path")).endsWith(".json");
 		List<Map<String, Object>> payload = objectMapper.readValue(Path.of((String) result.get("path")).toFile(),
@@ -107,8 +107,8 @@ class ExportToolsTest {
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
 				sampleTx("2026-01-15", -4250L, "Chipotle", "Restaurants")));
 
-		Map<String, Object> r1 = (Map<String, Object>) tools.exportTransactions("2026-01-01", "2026-01-31", null, null, null, null, null, null);
-		Map<String, Object> r2 = (Map<String, Object>) tools.exportTransactions("2026-01-01", "2026-01-31", null, null, null, null, null, null);
+		Map<String, Object> r1 = (Map<String, Object>) tools.exportTransactions("2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
+		Map<String, Object> r2 = (Map<String, Object>) tools.exportTransactions("2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
 
 		assertThat(r1.get("path")).isEqualTo(r2.get("path"));
 	}
@@ -124,7 +124,7 @@ class ExportToolsTest {
 				sampleTx("2026-01-15", -5000L, "Aldi", "Groceries")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, "Groceries", null, null, null);
+				"2026-01-01", "2026-01-31", null, null, "Groceries", null, null, null, null, null);
 
 		String path = (String) result.get("path");
 		assertThat(path).contains("Groceries");
@@ -141,7 +141,7 @@ class ExportToolsTest {
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(split));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, true, null, null);
+				"2026-01-01", "2026-01-31", null, null, null, null, null, true, null, null);
 
 		assertThat((List<String>) result.get("columns")).contains("is_subtransaction");
 		assertThat(result).containsEntry("count", 2);
@@ -154,7 +154,7 @@ class ExportToolsTest {
 				sampleTx("2026-01-15", -4250L, "Chipotle", "Restaurants")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null,
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null,
 				List.of("date", "amount_milliunits", "category_name"), null);
 
 		assertThat((List<String>) result.get("columns")).containsExactly("date", "amount_milliunits", "category_name");
@@ -174,7 +174,7 @@ class ExportToolsTest {
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(many);
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-12-31", null, null, null, null, null, null);
+				"2026-01-01", "2026-12-31", null, null, null, null, null, null, null, null);
 
 		assertThat(result).containsEntry("count", 10000).containsEntry("truncated", true);
 	}
@@ -183,7 +183,7 @@ class ExportToolsTest {
 	@DisplayName("Unsupported format (xml) rejected with BadInput before any file is written")
 	void rejectsInvalidFormat() {
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, null, "xml");
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, "xml");
 
 		assertThat((Map<String, Object>) result.get("error")).containsEntry("type", "BadInput");
 	}
@@ -195,10 +195,61 @@ class ExportToolsTest {
 				sampleTx("2026-01-15", -4250L, "Chipotle", "Restaurants")));
 
 		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
-				"2026-01-01", "2026-01-31", null, null, null, null, null, null);
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
 
 		Map<String, Object> preview = (Map<String, Object>) result.get("first_row_preview");
 		assertThat(preview).containsEntry("payee_name", "Chipotle");
 		assertThat(((Number) preview.get("amount_milliunits")).longValue()).isEqualTo(-4250L);
+	}
+
+	private static Transaction txWithFlags(String date, long amount, String payee, String clearedStatus, boolean approved) {
+		return new Transaction("t-" + date + "-" + payee, date, amount, null, clearedStatus, approved,
+				null, "Credit", null, payee, null, "Restaurants",
+				null, false, List.of());
+	}
+
+	@Test
+	@DisplayName("exportTransactions cleared=true: only cleared OR reconciled rows written to file")
+	void exportFilterClearedTrue() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "Alpha", "cleared", true),
+				txWithFlags("2026-01-06", -100L, "Beta", "uncleared", true),
+				txWithFlags("2026-01-07", -100L, "Gamma", "reconciled", true)));
+
+		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
+				"2026-01-01", "2026-01-31", null, null, null, true, null, null, null, null);
+
+		assertThat(result).containsEntry("count", 2);
+	}
+
+	@Test
+	@DisplayName("exportTransactions approved=false: only rows needing approval written to file")
+	void exportFilterApprovedFalse() {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "Approved", "cleared", true),
+				txWithFlags("2026-01-06", -100L, "NeedsApproval", "cleared", false)));
+
+		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
+				"2026-01-01", "2026-01-31", null, null, null, null, false, null, null, null);
+
+		assertThat(result).containsEntry("count", 1);
+		Map<String, Object> preview = (Map<String, Object>) result.get("first_row_preview");
+		assertThat(preview).containsEntry("payee_name", "NeedsApproval");
+	}
+
+	@Test
+	@DisplayName("exportTransactions: default columns include cleared_status alongside the collapsed cleared boolean")
+	void exportIncludesClearedStatusColumn() throws IOException {
+		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
+				txWithFlags("2026-01-05", -100L, "Alpha", "reconciled", true)));
+
+		Map<String, Object> result = (Map<String, Object>) tools.exportTransactions(
+				"2026-01-01", "2026-01-31", null, null, null, null, null, null, null, null);
+
+		List<String> cols = (List<String>) result.get("columns");
+		assertThat(cols).contains("cleared", "cleared_status", "approved");
+
+		List<Map<String, String>> rows = parseCsv(Path.of((String) result.get("path")));
+		assertThat(rows.get(0)).containsEntry("cleared_status", "reconciled").containsEntry("cleared", "true");
 	}
 }
