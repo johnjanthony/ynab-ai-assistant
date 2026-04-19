@@ -12,19 +12,50 @@ import java.util.List;
  * parameters, invokes Spring AI's ChatClient (which in turn calls Gemini and
  * runs the tool-call loop), and returns the final text reply.
  *
- * <p><b>Testing note — known coverage gap.</b> The interaction between this
- * class, Spring AI, and the real Gemini API is <i>not</i> exercised by any
- * automated test in this suite. {@link ChatPromptParams} covers parameter
- * derivation, {@link AiExceptionTranslator} covers error classification, and
- * {@code YnabAiServerApplicationTests} verifies bean wiring — but the actual
- * {@code chatClient.prompt()...call().content()} chain, the tool-call loop,
- * and Gemini's wire-format compatibility are detected only by manual use of
- * the Chrome extension. A Spring AI version bump or Gemini schema change can
- * silently break chat without failing CI.
+ * <h2>Where the agent's instructions come from</h2>
+ * Three sources, all shipped to Gemini on every request:
+ * <ul>
+ *   <li>{@link #SYSTEM_PROMPT} — the persona and 8 operational rules
+ *       (default-budget-first, prefer spendingSummary for trends, resolve
+ *       names via tool params not UUIDs, pending-transactions caveat,
+ *       split-transaction handling, refresh cache only when stale,
+ *       export-for-bulk, cleared/approved filter awareness). Ported from
+ *       the legacy Python server's {@code MCP/SKILL.md} with two
+ *       adaptations: tool names converted from snake_case to the
+ *       camelCase Spring AI actually registers, and the "export"
+ *       rule (#7) adapted for Chrome-extension context (tell the user
+ *       the file path rather than run downstream pandas/Plotly code
+ *       inline, which only the CLI users can do). The {@code {budgetId}}
+ *       and {@code {currentPage}} placeholders are substituted at
+ *       request time via {@link ChatPromptParams}.</li>
+ *   <li><b>{@code @Tool(description = ...)}</b> annotations on each tool
+ *       method — Spring AI introspects these and builds a function-call
+ *       schema shipped alongside the system prompt. Most per-tool
+ *       behaviour knowledge lives here (what a tool does, what each
+ *       parameter means, constraints).</li>
+ *   <li><b>{@code @ToolParam} types</b> — auto-derived JSON schema
+ *       informs Gemini what it can pass.</li>
+ * </ul>
  *
- * <p>See {@code docs/testing-gaps.md} at the monorepo root for the full risk
- * assessment and the WireMock-based remediation plan to apply if the gap
- * starts to bite.
+ * <p>Only the REST {@code /api/chat} endpoint (Chrome extension) goes
+ * through {@code SYSTEM_PROMPT}. CLI clients (Claude Code, Gemini CLI)
+ * connect to the MCP-SSE endpoint and carry their own system prompt from
+ * their own config — this class is not involved in that path.
+ *
+ * <h2>Testing note — known coverage gap</h2>
+ * The interaction between this class, Spring AI, and the real Gemini API
+ * is <i>not</i> exercised by any automated test in this suite.
+ * {@link ChatPromptParams} covers parameter derivation,
+ * {@link AiExceptionTranslator} covers error classification, and
+ * {@code YnabAiServerApplicationTests} verifies bean wiring — but the
+ * actual {@code chatClient.prompt()...call().content()} chain, the
+ * tool-call loop, and Gemini's wire-format compatibility are detected
+ * only by manual use of the Chrome extension. A Spring AI version bump
+ * or Gemini schema change can silently break chat without failing CI.
+ *
+ * <p>See {@code docs/testing-gaps.md} at the monorepo root for the full
+ * risk assessment and the WireMock-based remediation plan to apply if
+ * the gap starts to bite.
  */
 @Service
 public class ChatService {

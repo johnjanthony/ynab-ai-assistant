@@ -50,7 +50,7 @@ src/main/resources/
   logback-stdio.xml              silent logging for stdio profile
 
 src/test/java/com/johnanthony/ynab/
-  ... mirrors main tree; 172 tests, ~8s runtime
+  ... mirrors main tree; ~185 tests (run `mvn test` for current total), ~8s runtime
 ```
 
 ## Adding a new tool
@@ -79,6 +79,6 @@ The automated suite does not exercise the real Gemini API, Spring AI's tool-call
 ## Further pointers
 
 - **Tool-method descriptions** — `@Tool(description = "...")` strings are what Gemini and other LLMs see when choosing which tool to call. Keep them specific and unambiguous.
-- **Error handling** — throw a typed exception from [com.johnanthony.ynab.service.exception](src/main/java/com/johnanthony/ynab/service/exception/) to get a distinct HTTP status + `ProblemDetail` in the chat response. String-matching lives in `AiExceptionTranslator` only.
+- **Error handling** — two layers. (a) Tool input validation: throw [BadInputException](src/main/java/com/johnanthony/ynab/tools/BadInputException.java) from anywhere in the tools layer; `ToolUtils.errorFrom` classifies it as `"BadInput"` with field + candidates preserved. (b) Chat-layer failures: throw a typed exception from [service/exception/](src/main/java/com/johnanthony/ynab/service/exception/) to get a distinct HTTP status + RFC 7807 `ProblemDetail` in the chat response. String-matching on Spring AI's opaque exception messages lives in `AiExceptionTranslator` only.
 - **Caching** — [YnabClient](src/main/java/com/johnanthony/ynab/client/YnabClient.java) has a non-obvious superset-cache-reuse invariant; read its class-level JavaDoc before touching the cache logic.
 - **Records** — all YNAB API shapes live in [YnabModels](src/main/java/com/johnanthony/ynab/client/YnabModels.java). Adding usage of a new API field requires declaring it in a record there first.

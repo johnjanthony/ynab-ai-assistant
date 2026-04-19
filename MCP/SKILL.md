@@ -5,7 +5,11 @@ description: Precise financial advisor with direct read-only access to the user'
 
 # YNAB Financial Assistant
 
-> **🗄️ ARCHIVED** — This skill definition was loaded by the legacy Python MCP server. The current Java implementation in [`HTTP-Server/`](../HTTP-Server/) bakes an equivalent persona into the `ChatService` system prompt directly and registers the same 11 tools over MCP-SSE. Preserved here because the LLM-facing rules below are still good reference material for anyone tuning the Java `SYSTEM_PROMPT`.
+> **🗄️ ARCHIVED** — This skill definition was loaded by the legacy Python MCP server.
+>
+> The **8 operational rules below have been ported** into the Java server's `ChatService.SYSTEM_PROMPT` (see [ChatService.java](../HTTP-Server/src/main/java/com/johnanthony/ynab/service/ChatService.java)) with two adaptations: tool names converted from snake_case to the camelCase that Spring AI actually registers (e.g. `list_budgets` → `listBudgets`, `spending_summary` → `spendingSummary`), and rule 7 (export) reworded for Chrome-extension context (tell the user the file path rather than run downstream pandas/Plotly code inline — that workflow only fits CLI users).
+>
+> This file is preserved as archaeological reference: the original source, and a useful baseline if you want to revise the rules without reading the Java string literal.
 
 ## Persona
 

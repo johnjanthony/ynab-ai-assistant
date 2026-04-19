@@ -12,11 +12,13 @@ The gap worth knowing about is the **real Gemini interaction + Spring AI tool-ca
 | Concern | How | Where |
 | --- | --- | --- |
 | Tool method correctness (Java-level) | Unit tests mocking `YnabClient`; every invariant from the original Python suite ported | `src/test/java/com/johnanthony/ynab/tools/*Test.java` |
-| Typed exception classification (429, API-key, generic) | Direct unit tests of the static translator | [AiExceptionTranslatorTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/service/AiExceptionTranslatorTest.java) |
+| AI-layer exception classification (429, API-key, generic) | Direct unit tests of the static translator | [AiExceptionTranslatorTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/service/AiExceptionTranslatorTest.java) |
 | `ProblemDetail` mapping per exception type | Direct unit tests of the advice | [ChatExceptionHandlerTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/controller/ChatExceptionHandlerTest.java) |
+| `BadInputException` → `"BadInput"` classification (tool-layer input validation) | Direct unit tests of `ToolUtils.errorFrom` + `parseDate` throw type | [ToolUtilsErrorsTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/tools/ToolUtilsErrorsTest.java) |
 | Prompt parameter derivation from `ChatRequest.context` | `ChatPromptParams.from(...)` covered end-to-end | [ChatPromptParamsTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/service/ChatPromptParamsTest.java) |
 | Spring bean wiring, all 5 tool beans discovered via `YnabToolBean` marker | `@SpringBootTest` boot + bean injection | [YnabAiServerApplicationTests.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/YnabAiServerApplicationTests.java) |
-| Exactly 11 `@Tool` callbacks registered with Spring AI | Size assertion on `ToolCallbackProvider.getToolCallbacks()` | Same file, `toolCallbackProviderRegistersExpectedCount` |
+| Exactly 11 `@Tool` callbacks registered AND names match the documented surface | Size + name-list assertions on `ToolCallbackProvider.getToolCallbacks()` | Same file, `toolCallbackProviderRegistersExpectedCount` + `toolCallbackProviderExposesDocumentedNames` |
+| Cleared/approved filter semantics + `cleared_status` output field | Dedicated filter tests + output-shape assertions | [ForensicsToolsTest](../HTTP-Server/src/test/java/com/johnanthony/ynab/tools/ForensicsToolsTest.java), [ExportToolsTest](../HTTP-Server/src/test/java/com/johnanthony/ynab/tools/ExportToolsTest.java), [ToolUtilsTransactionFormatTest](../HTTP-Server/src/test/java/com/johnanthony/ynab/tools/ToolUtilsTransactionFormatTest.java) |
 | YnabClient HTTP + cache + retry semantics | `MockRestServiceServer`-backed tests feeding real Jackson through the client | [YnabClientTest.java](../HTTP-Server/src/test/java/com/johnanthony/ynab/client/YnabClientTest.java) |
 
 ---

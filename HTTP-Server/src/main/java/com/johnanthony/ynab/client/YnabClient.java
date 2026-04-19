@@ -38,6 +38,13 @@ import java.util.stream.Collectors;
  * a 404 on {@code /budgets/{id}} implies the budget has moved or been
  * deleted, so other cached data for that budget is no longer trustworthy.
  *
+ * <p><b>The cache is intentionally unbounded.</b> No LRU, no size cap. This
+ * is fine for the personal, single-user scope: one PAT, one (or a few)
+ * budgets, request volume measured in dozens per conversation. If this
+ * server ever grows to a shared deployment serving many budgets, a bound
+ * should be added here — {@code Caffeine} with a size cap + the existing
+ * TTL would drop in cleanly.
+ *
  * <h2>Superset reuse (the non-obvious bit)</h2>
  * {@link #getTransactionsSince(String, String)} serves a narrower window
  * from a cached wider window when available: if {@code since=2024-01-01}

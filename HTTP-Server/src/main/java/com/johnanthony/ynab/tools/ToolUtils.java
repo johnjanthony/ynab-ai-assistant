@@ -59,8 +59,13 @@ import java.util.Set;
  *       {@link #formatTransactionRow(com.johnanthony.ynab.client.YnabModels.Transaction)}
  *       projects a record to the LLM-friendly map shape used by
  *       {@code findLastTransactions} and {@code searchTransactions}.
- *       {@code reconciled} is treated as a stricter form of
- *       {@code cleared=true}, not a separate state.</li>
+ *       Exposes {@code cleared} as a collapsed boolean (true if cleared
+ *       OR reconciled) <em>and</em> {@code cleared_status} as the raw
+ *       YNAB 3-state string ({@code "cleared"}/{@code "uncleared"}/
+ *       {@code "reconciled"}). The collapsed boolean matches the intent
+ *       of most queries ("filter out uncleared"); the raw string lets
+ *       the agent distinguish reconciled from just-cleared when asked.
+ *       {@code approved} is passed through as-is.</li>
  *   <li><b>Scheduled-transaction frequency expansion</b> —
  *       {@link #expandOccurrences(String, java.time.LocalDate, java.time.LocalDate)}
  *       turns a single {@code date_next + frequency} into the concrete
@@ -69,7 +74,13 @@ import java.util.Set;
  *       start each iteration (Feb 28 clamp, then Mar 31 again, no
  *       permanent drift); {@code twiceAMonth} on the 31st likewise
  *       re-derives the anchor each month. {@code ToolUtilsFrequencyTest}
- *       locks these invariants down with 15 tests.</li>
+ *       locks these invariants down with 15 tests. Note:
+ *       {@link #expandOccurrences} throws {@link IllegalArgumentException}
+ *       for unknown frequency strings (not {@link BadInputException}) —
+ *       frequency values arrive from YNAB's scheduled-transaction
+ *       endpoint, not from user input, so an unrecognised frequency is
+ *       an internal-data mismatch (caller skips the row), not a
+ *       user-correctable validation failure.</li>
  * </ul>
  */
 @Component
