@@ -27,6 +27,10 @@ function injectUI() {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
         </div>
+        <div id="ynab-ai-model-bar">
+            <label for="ynab-ai-model">Model</label>
+            <select id="ynab-ai-model" aria-label="AI model"></select>
+        </div>
         <div id="ynab-ai-messages">
             <div class="ai-message bot">Hello! I'm your YNAB AI assistant. How can I help you with your budget today?</div>
         </div>
@@ -91,8 +95,23 @@ function injectUI() {
 
     sendBtn.addEventListener('click', handleSend);
 
+    // Suppress YNAB's page-level keyboard shortcuts ('?' → help panel, '/', etc.)
+    // when the event originates inside our panel. Capture phase on window runs
+    // before any document-level listener YNAB may have bound, so YNAB never
+    // sees keystrokes typed into the AI chat. stopPropagation (not
+    // stopImmediatePropagation) lets our own input-level listeners still fire
+    // for Enter-to-send and Escape-to-close.
+    ['keydown', 'keyup', 'keypress'].forEach((eventName) => {
+        window.addEventListener(eventName, (e) => {
+            if (panel.contains(e.target)) {
+                e.stopPropagation();
+            }
+        }, true);
+    });
+
     restoreChatHistory();
     restorePanelWidth();
+    initModelSelector();
 }
 
 function togglePanel() {
@@ -132,11 +151,14 @@ async function handleSend() {
     saveChatHistory();
 
     const indicator = showTypingIndicator();
+    const modelSelect = document.getElementById('ynab-ai-model');
+    const selectedModel = modelSelect && modelSelect.value ? modelSelect.value : null;
 
     chrome.runtime.sendMessage({
         action: "sendChat",
         message: message,
-        context: getContext()
+        context: getContext(),
+        model: selectedModel
     }, (response) => {
         indicator.remove();
         if (chrome.runtime.lastError) {
@@ -147,6 +169,35 @@ async function handleSend() {
             appendMessage('bot', formatMarkdown(response.reply));
         }
         saveChatHistory();
+    });
+}
+
+// Fetch the allow-list from the server, populate the dropdown, and restore
+// the previously selected model (if any) from sessionStorage. On failure the
+// dropdown stays empty and the server falls back to its configured default.
+function initModelSelector() {
+    const select = document.getElementById('ynab-ai-model');
+    if (!select) return;
+
+    chrome.runtime.sendMessage({ action: "fetchModels" }, (response) => {
+        if (chrome.runtime.lastError || !response || !response.success) {
+            // Server unavailable or endpoint missing — leave empty; send() passes null
+            // and the server uses its configured default.
+            select.disabled = true;
+            select.innerHTML = '<option value="">(server default)</option>';
+            return;
+        }
+        const { models, default: defaultModel } = response.data;
+        const saved = sessionStorage.getItem('ynabAiSelectedModel');
+        const pick = (saved && models.includes(saved)) ? saved : defaultModel;
+
+        select.innerHTML = models.map(m =>
+            `<option value="${m}"${m === pick ? ' selected' : ''}>${m}</option>`
+        ).join('');
+
+        select.addEventListener('change', () => {
+            sessionStorage.setItem('ynabAiSelectedModel', select.value);
+        });
     });
 }
 

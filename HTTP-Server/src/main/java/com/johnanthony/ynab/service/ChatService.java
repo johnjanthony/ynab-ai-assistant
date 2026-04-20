@@ -3,6 +3,7 @@ package com.johnanthony.ynab.service;
 import com.johnanthony.ynab.model.ChatRequest;
 import com.johnanthony.ynab.tools.YnabToolBean;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -61,6 +62,7 @@ import java.util.List;
 public class ChatService {
 
 	private final ChatClient chatClient;
+	private final ModelRegistry modelRegistry;
 
 	private static final String SYSTEM_PROMPT = """
 			You are a precise YNAB (You Need A Budget) financial assistant with direct,
@@ -122,22 +124,32 @@ public class ChatService {
 			- Current Page: {currentPage}
 			""";
 
-	public ChatService(ChatClient.Builder chatClientBuilder, List<YnabToolBean> toolBeans) {
+	public ChatService(ChatClient.Builder chatClientBuilder, List<YnabToolBean> toolBeans, ModelRegistry modelRegistry) {
 		this.chatClient = chatClientBuilder
 				.defaultSystem(SYSTEM_PROMPT)
 				.defaultTools(toolBeans.toArray())
 				.build();
+		this.modelRegistry = modelRegistry;
 	}
 
 	public String generateResponse(ChatRequest request) {
 		ChatPromptParams params = ChatPromptParams.from(request);
+		// Validate early so bad input surfaces as ProblemDetail 400 (via BadInputException
+		// → ChatExceptionHandler) rather than as a generic AiServiceException later.
+		String resolvedModel = modelRegistry.resolve(request.getModel());
 
 		try {
-			return this.chatClient.prompt()
+			var spec = this.chatClient.prompt()
 					.system(s -> s.param("budgetId", params.budgetId()).param("currentPage", params.currentPage()))
-					.user(request.getMessage())
-					.call()
-					.content();
+					.user(request.getMessage());
+
+			// Only attach per-call options when overriding; otherwise Spring AI uses the
+			// default model from spring.ai.google.genai.chat.options.model.
+			if (!resolvedModel.equals(modelRegistry.defaultModel())) {
+				spec = spec.options(ChatOptions.builder().model(resolvedModel).build());
+			}
+
+			return spec.call().content();
 		} catch (RuntimeException e) {
 			throw AiExceptionTranslator.translate(e);
 		}

@@ -1,43 +1,44 @@
 // background.js
 
+const API_BASE = 'http://localhost:8765';
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "sendChat") {
-        handleChatRequest(request.message, request.context)
+        handleChatRequest(request.message, request.context, request.model)
             .then(reply => sendResponse({ success: true, reply }))
             .catch(error => sendResponse({ success: false, error: error.message }));
-        
-        // Return true to indicate we will respond asynchronously
-        return true; 
+        return true; // async response
+    }
+
+    if (request.action === "fetchModels") {
+        fetchModels()
+            .then(data => sendResponse({ success: true, data }))
+            .catch(error => sendResponse({ success: false, error: error.message }));
+        return true; // async response
     }
 });
 
-async function handleChatRequest(message, context) {
-    // In the future, we could pull the port from chrome.storage.sync 
-    // configured via options.html. For now, hardcode to 8765.
-    const apiUrl = 'http://localhost:8765/api/chat';
+async function handleChatRequest(message, context, model) {
+    const body = { message, context };
+    if (model) body.model = model;
 
     try {
-        const response = await fetch(apiUrl, {
+        const response = await fetch(`${API_BASE}/api/chat`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                message: message,
-                context: context
-            })
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
         });
 
         if (!response.ok) {
             // The server returns RFC 7807 application/problem+json for typed errors
-            // (quota exceeded, invalid API key, etc). Prefer the structured `detail`
-            // field; fall back to `title`; fall back to the raw body.
+            // (quota exceeded, invalid API key, invalid model, etc). Prefer the
+            // structured `detail` field; fall back to `title`; fall back to the raw body.
             const contentType = response.headers.get('Content-Type') || '';
             if (contentType.includes('application/problem+json') || contentType.includes('application/json')) {
                 try {
                     const pd = await response.json();
-                    const message = pd.detail || pd.title || `HTTP ${response.status}`;
-                    throw new Error(message);
+                    const detail = pd.detail || pd.title || `HTTP ${response.status}`;
+                    throw new Error(detail);
                 } catch (parseErr) {
                     if (parseErr instanceof SyntaxError) {
                         throw new Error(`Server returned ${response.status}`);
@@ -55,4 +56,12 @@ async function handleChatRequest(message, context) {
         console.error("Chat API error:", error);
         throw error;
     }
+}
+
+async function fetchModels() {
+    const response = await fetch(`${API_BASE}/api/models`, { method: 'GET' });
+    if (!response.ok) {
+        throw new Error(`Server returned ${response.status} on /api/models`);
+    }
+    return response.json(); // { models: [...], default: "..." }
 }

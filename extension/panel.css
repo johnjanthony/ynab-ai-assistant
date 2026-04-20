@@ -152,6 +152,47 @@
     color: var(--ynab-text-primary);
 }
 
+/* Model-selector bar (sits between header and messages) */
+#ynab-ai-model-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 20px;
+    background: var(--ynab-header-bg);
+    border-bottom: 1px solid var(--ynab-border);
+    font-size: 12px;
+    color: var(--ynab-text-secondary);
+}
+
+#ynab-ai-model-bar label {
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+#ynab-ai-model-bar select {
+    flex: 1;
+    background: var(--ynab-input-bg);
+    color: var(--ynab-text-primary);
+    border: 1px solid var(--ynab-border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s;
+}
+
+#ynab-ai-model-bar select:hover:not(:disabled) {
+    border-color: var(--chat-user-bg);
+}
+
+#ynab-ai-model-bar select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 /* Messages Area */
 #ynab-ai-messages {
     flex: 1;
