@@ -158,17 +158,28 @@ Verify inside Gemini CLI:
 
 ## Model Configuration
 
-The Gemini model used by the Chrome extension is set in:
+The Chrome extension has a model-selector dropdown in the chat panel header. Your selection is remembered for the tab session (closing the tab resets to the configured default).
 
-```text
-HTTP-Server/src/main/resources/application.properties
-```
+Two properties in [HTTP-Server/src/main/resources/application.properties](HTTP-Server/src/main/resources/application.properties) control the model surface:
 
 ```properties
+# Default when the extension sends no override (and the value Spring AI auto-configures):
 spring.ai.google.genai.chat.options.model=gemini-2.5-flash
+
+# Allow-list surfaced to the extension's dropdown via GET /api/models.
+# The default is always selectable even if omitted here.
+ynab.allowed-models=gemini-2.5-flash,gemini-2.5-pro,gemini-3.1-flash-lite-preview
 ```
 
-> **Note:** `gemini-2.0-flash` was retired in early 2026. Use `gemini-2.5-flash` or `gemini-3.1-flash-lite-preview`. Changing this property requires a **rebuild + service restart** — run `rebuild_and_restart.bat` from the repo root.
+To add or remove a model:
+
+1. Edit `ynab.allowed-models` (comma-separated).
+2. Run `rebuild_and_restart.bat` from the repo root.
+3. Refresh the YNAB tab — the extension re-fetches `/api/models` on panel init.
+
+Requests with an unknown model (e.g. a tampered extension or a typo in properties) fail fast with HTTP 400 + an RFC 7807 `ProblemDetail` body listing the allow-list as candidates, surfaced cleanly in the chat panel.
+
+> **Note:** `gemini-2.0-flash` was retired in early 2026. Use `gemini-2.5-flash`, `gemini-2.5-pro`, or `gemini-3.1-flash-lite-preview`.
 
 ---
 

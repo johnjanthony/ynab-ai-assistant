@@ -7,38 +7,56 @@ A Manifest V3 extension that injects a floating AI chat panel into `app.ynab.com
 | File | Role |
 | --- | --- |
 | [manifest.json](manifest.json) | MV3 manifest — declares permissions, content-script injection, service worker, and options UI |
-| [content.js](content.js) | Injected into `app.ynab.com`. Owns the panel DOM, user-input handling, message rendering, resize/drag, history persistence |
-| [panel.css](panel.css) | Panel styles (light + dark) — all scoped under a single shadow-root-like prefix to avoid clashing with YNAB's own CSS |
-| [background.js](background.js) | Service worker. Only job: receive a `{message, context}` from `content.js`, POST it to `/api/chat`, relay the reply (or parse the RFC 7807 ProblemDetail error body) back |
+| [content.js](content.js) | Injected into `app.ynab.com`. Owns the panel DOM, user-input handling, message rendering, resize/drag, history persistence, **model-selector dropdown** (populated from the server's `/api/models`, selection persisted to `sessionStorage`), and a **capture-phase keyboard-shortcut suppressor on `window`** that stops YNAB's `?` → help-panel and other page-level shortcuts from firing while the user is typing in the chat |
+| [panel.css](panel.css) | Panel styles (light + dark) — all scoped under a single shadow-root-like prefix to avoid clashing with YNAB's own CSS. Includes the model-selector bar styling |
+| [background.js](background.js) | Service worker. Two actions: (a) `sendChat` — POSTs `{message, context, model?}` to `/api/chat`, relays the reply (or parses the RFC 7807 ProblemDetail error body) back. (b) `fetchModels` — GETs `/api/models` so `content.js` can populate the dropdown |
 | [options.html](options.html) / [options.js](options.js) | Extension options page — currently minimal (server port placeholder for future) |
 
 ## Message flow
 
+Two request types travel between the extension and the server. Both are mediated by `background.js` (content scripts can't call localhost HTTP directly under MV3's default CSP).
+
+**Model list (panel init, once per page load):**
+
 ```text
-YNAB tab (content.js)
-  │
-  │  chrome.runtime.sendMessage({action: "sendChat", message, context})
-  ▼
-background.js (service worker)
-  │
-  │  POST http://localhost:8765/api/chat
-  │  body: { message, context: { budgetId, currentPage } }
-  ▼
-HTTP-Server (Spring Boot, Windows Service)
-  │
-  │  200 OK → { reply: "..." }                         (happy path)
-  │  4xx/5xx → application/problem+json ProblemDetail  (typed error)
-  ▼
-background.js parses the response:
-  - response.ok           → return data.reply
-  - Content-Type problem+json or application/json
-                          → throw Error(pd.detail || pd.title)
-  - other error           → throw Error(response.status + " " + body)
-  ▼
-content.js renders the reply (or the error message) in the panel
+content.js                                           background.js
+  │  chrome.runtime.sendMessage({ action: "fetchModels" })
+  ├──────────────────────────────────────────────────────►
+  │                                                     │
+  │                              GET /api/models        │
+  │                              ├─────────────────────►  Spring
+  │                              │◄─────────────────────
+  │                              │  { models: [...], default: "..." }
+  │◄──────────────────────────────────────────────────────
+  │  response.data — populate dropdown; restore sessionStorage pick
+```
+
+**Chat message (per user submission):**
+
+```text
+content.js                                           background.js
+  │  chrome.runtime.sendMessage({
+  │    action: "sendChat",
+  │    message, context: { budgetId, currentPage },
+  │    model: <selected from dropdown, or null>
+  │  })
+  ├──────────────────────────────────────────────────────►
+  │                                                     │
+  │                              POST /api/chat          │
+  │                              body: { message,        │
+  │                                      context,        │
+  │                                      model? }        │
+  │                              ├─────────────────────►  Spring
+  │                              │◄─────────────────────
+  │                              │  200 OK { reply: "..." }       (happy)
+  │                              │  4xx/5xx application/problem+json (typed error)
+  │◄──────────────────────────────────────────────────────
+  │  render reply (or pd.detail / pd.title as error)
 ```
 
 `context.budgetId` is extracted from the URL (`app.ynab.com/{uuid}/...`) and `context.currentPage` from the route (`accounts`, `budget`, `reports`, etc.). Both are passed to the Spring server's [ChatPromptParams](../HTTP-Server/src/main/java/com/johnanthony/ynab/service/ChatPromptParams.java), threaded into the system prompt as `{budgetId}` and `{currentPage}` placeholders.
+
+`model` is optional; when omitted the server uses its configured default. When present it's validated against [ModelRegistry](../HTTP-Server/src/main/java/com/johnanthony/ynab/service/ModelRegistry.java)'s allow-list (sourced from `ynab.allowed-models`), and unknown values fail with HTTP 400 ProblemDetail.
 
 ## Developer setup
 
