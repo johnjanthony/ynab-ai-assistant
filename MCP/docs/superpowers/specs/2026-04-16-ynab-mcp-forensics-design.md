@@ -531,7 +531,7 @@ FastMCP supports both transports via `YNAB_MCP_TRANSPORT`:
 | Claude Code | stdio | Supported | Add to `.mcp.json`. Primary development target. |
 | Claude Desktop | stdio | Supported | Add to `claude_desktop_config.json`. PAT in env. |
 | Claude.ai (web) | http | Supported | Configure as a remote integration. Requires the HTTP endpoint reachable from Anthropic's infrastructure; for a personal local install that means tunneling (e.g., Cloudflare Tunnel, ngrok). API key must be non-trivial. |
-| Gemini CLI | stdio | Supported | Configure via `~/.gemini/settings.json`. Local stdio. |
+| Other MCP CLI clients | stdio | Supported | Configure per the client's MCP settings. Local stdio. |
 | Gemini web (gemini.google.com) | — | Not supported | Google's consumer web product does not expose an MCP client surface as of design time (2026-04-16). Re-evaluate if Google ships MCP support. |
 
 ### Auth on HTTP transport
@@ -543,7 +543,7 @@ FastMCP supports both transports via `YNAB_MCP_TRANSPORT`:
 
 ### Stdio is the primary path
 
-All local clients (Claude Code, Claude Desktop, Gemini CLI) use stdio. HTTP is opt-in for the one remote-web case and can be deferred until actually needed.
+All local clients (Claude Code, Claude Desktop, and other MCP CLI clients) use stdio. HTTP is opt-in for the one remote-web case and can be deferred until actually needed.
 
 ## 13. Open Questions & Assumptions
 

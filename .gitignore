@@ -21,3 +21,8 @@ target/
 
 # local cleanup handoff (not for publish)
 CLEANUP-HANDOFF.md
+
+# Internal plans/process docs - kept on disk, not published (design spec under MCP/docs/superpowers/specs/ stays).
+/docs/
+/MCP/docs/*.md
+/MCP/docs/superpowers/plans/
