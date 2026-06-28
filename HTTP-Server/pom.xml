@@ -17,7 +17,7 @@
     <version>1.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
     <name>YNAB AI Server</name>
-    <description>YNAB AI assistant — MCP stdio (Gemini CLI) + REST chat (Chrome extension)</description>
+    <description>YNAB AI assistant — MCP stdio + REST chat (Chrome extension)</description>
 
     <properties>
         <java.version>25</java.version>
@@ -43,7 +43,7 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Spring AI — MCP Server (stdio transport for Gemini CLI) -->
+        <!-- Spring AI — MCP Server (stdio transport for MCP clients) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-mcp-server</artifactId>

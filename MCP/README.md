@@ -2,7 +2,7 @@
 
 > **🗄️ ARCHIVED — This Python server is no longer the current implementation.**
 >
-> The production server is the Java Spring Boot implementation in [`HTTP-Server/`](../HTTP-Server/), which exposes the same 11 tools over both MCP-SSE (for Claude Code / Gemini CLI) and REST (for the Chrome extension) via a single always-on Windows Service. The Java test suite is the authoritative behavioural spec — see the monorepo [README](../README.md) for setup and [docs/testing-gaps.md](../docs/testing-gaps.md) for coverage notes.
+> The production server is the Java Spring Boot implementation in [`HTTP-Server/`](../HTTP-Server/), which exposes the same 11 tools over both MCP-SSE (for Claude Code / MCP clients) and REST (for the Chrome extension) via a single always-on Windows Service. The Java test suite is the authoritative behavioural spec — see the monorepo [README](../README.md) for setup and [docs/testing-gaps.md](../docs/testing-gaps.md) for coverage notes.
 >
 > The code and docs below are preserved for archaeological reference: the Python test suite was the specification the Java port was validated against, and the workflow/client-config examples remain useful as historical context. **Do not follow the install instructions below for a new setup** — they register a server that has been superseded.
 
@@ -91,9 +91,9 @@ Edit `%APPDATA%\Claude\claude_desktop_config.json` (Windows) or `~/Library/Appli
 
 Restart Claude Desktop.
 
-### Gemini CLI
+### Other stdio MCP clients
 
-Edit `~/.gemini/settings.json`:
+For any MCP client that launches a stdio subprocess, register the server in that client's MCP config (the shape mirrors the examples above):
 
 ```json
 {
@@ -175,7 +175,7 @@ Deliberate scope cuts and undocumented YNAB behavior that affects output in spec
 
 - **YNAB rate limit: 200 requests/hour per PAT.** Not reachable in normal conversation use because the TTL cache amortizes repeat queries, but heavy scripting could trip it. The client retries on 429 with exponential backoff; if retries exhaust, tools return a `RateLimit` error.
 
-- **No Gemini web UI support.** Google's consumer web product does not expose an MCP client surface (as of 2026-04-17). Use Gemini CLI, Claude Code, or Claude Desktop instead.
+- **No Gemini web UI support.** Google's consumer web product does not expose an MCP client surface (as of 2026-04-17). Use Claude Code or Claude Desktop instead.
 
 - **Income detection is by exact category name.** `spending_summary` routes income to `inflow_total` by matching categories named exactly `Inflow: Ready to Assign` or `Inflow: For Next Month` (YNAB's default income category names, regardless of which group they live under). If you've renamed those categories, or if you use additional custom income categories, income will instead show up in the month/category rows as negative outflow (refund-equivalent). Fix by editing `_INCOME_CATEGORY_NAMES` in `tools/forensics.py` to include your actual category names.
 

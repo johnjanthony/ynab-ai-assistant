@@ -37,7 +37,7 @@ The ChatService path — `chatClient.prompt().system(...).user(...).call().conte
 - A `@ToolParam` type (e.g. `List<String> fields` on [ExportTools.exportTransactions](../HTTP-Server/src/main/java/com/johnanthony/ynab/tools/ExportTools.java#L128)) fails to serialize to a schema Gemini accepts.
 - Our `LinkedHashMap` tool-return shape fails Spring AI's JSON round-trip.
 
-**Symptom:** Chrome extension shows a generic error; Claude Code / Gemini CLI (which bypass ChatService entirely) are unaffected. The REST path degrades silently to "unknown server error".
+**Symptom:** Chrome extension shows a generic error; Claude Code / MCP clients (which bypass ChatService entirely) are unaffected. The REST path degrades silently to "unknown server error".
 
 ### 2. Spring AI tool-call loop orchestration
 

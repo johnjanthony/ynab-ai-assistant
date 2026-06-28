@@ -1,6 +1,8 @@
 # YNAB AI Assistant — Monorepo
 
-Personal YNAB tooling: a robust Java Spring Boot server providing 11 financial tools, a Chrome extension for native AI chat within `app.ynab.com`, and CLI integration for Claude Code and Gemini CLI.
+Personal YNAB tooling: a robust Java Spring Boot server providing 11 financial tools, a Chrome extension for native AI chat within `app.ynab.com`, and CLI integration for Claude Code and other MCP-compatible clients.
+
+**Built with:** Java 25 · Spring Boot · Spring AI (Model Context Protocol) · Google GenAI (Gemini) · Chrome MV3 extension · Python (FastMCP, legacy server)
 
 ## Repository Layout
 
@@ -8,7 +10,7 @@ Personal YNAB tooling: a robust Java Spring Boot server providing 11 financial t
 YNAB/
   HTTP-Server/          Java Spring Boot server (Primary)
                         REST chat endpoint (for Chrome extension)
-                        MCP-over-SSE endpoint (for Claude Code / Gemini CLI)
+                        MCP-over-SSE endpoint (for Claude Code / MCP clients)
                         Runs as a background Windows Service (WinSW)
   extension/            Chrome MV3 extension
                         Injects AI chat panel into app.ynab.com
@@ -41,12 +43,12 @@ The **Java server acts as the AI brain**. It calls the Gemini API directly, mana
 - **AI Model:** Configured in `HTTP-Server/src/main/resources/application.properties`
 - **Quota:** Hits your **Gemini API** rate limits.
 
-### 2. Claude Code / Gemini CLI (Tool Mode)
+### 2. Claude Code / MCP Clients (Tool Mode)
 
-The **CLI acts as the AI brain**. The Java server is a pure **data provider**, exposing the 11 YNAB tools via the MCP protocol for the CLI to call as it sees fit.
+The **CLI acts as the AI brain**. The Java server is a pure **data provider**, exposing the 11 YNAB tools via the MCP protocol for the client to call as it sees fit.
 
 - **Endpoint:** `http://localhost:8765/mcp/sse`
-- **Quota:** Hits the CLI's own model quota (e.g., Claude Sonnet, Gemini 2.5). Does **not** consume your Gemini API key.
+- **Quota:** Hits the client's own model quota (e.g., Claude Sonnet). Does **not** consume your Gemini API key.
 
 ---
 
@@ -119,31 +121,9 @@ Verify:
 claude mcp list
 ```
 
-### Gemini CLI
+### Other MCP Clients
 
-Add via command (project-level by default):
-
-```bash
-gemini mcp add --transport sse ynab http://127.0.0.1:8765/mcp/sse
-```
-
-Or add manually to `~/.gemini/settings.json` for global access:
-
-```json
-{
-  "mcpServers": {
-    "ynab": {
-      "url": "http://127.0.0.1:8765/mcp/sse"
-    }
-  }
-}
-```
-
-Verify inside Gemini CLI:
-
-```text
-/mcp list
-```
+Any MCP client that speaks SSE can connect to the same endpoint (`http://127.0.0.1:8765/mcp/sse`). Consult your client's documentation for how to register an SSE-transport MCP server.
 
 ---
 
@@ -185,7 +165,7 @@ Requests with an unknown model (e.g. a tampered extension or a typo in propertie
 
 ## 11 Financial Tools
 
-Exposed to all clients (Chrome extension, Claude Code, Gemini CLI). Tool names match what Spring AI registers and what the MCP clients see over the wire — use these exact names when referencing tools in prompts or scripts.
+Exposed to all clients (Chrome extension, Claude Code, and other MCP clients). Tool names match what Spring AI registers and what the MCP clients see over the wire — use these exact names when referencing tools in prompts or scripts.
 
 | Tool | Description |
 | --- | --- |
@@ -215,7 +195,7 @@ The model ID in `application.properties` may be retired. Check [Google AI Studio
 
 - Ensure a **Billing Account** is linked to your Google Cloud project.
 - New projects can take up to 24 hours for quota to propagate.
-- The Gemini API key is **only** used by the Chrome extension — Claude Code and Gemini CLI use their own quotas.
+- The Gemini API key is **only** used by the Chrome extension — Claude Code and other MCP clients use their own quotas.
 
 ### Build Fails (File In Use)
 

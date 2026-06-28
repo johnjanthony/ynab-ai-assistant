@@ -39,7 +39,7 @@ import java.util.List;
  * </ul>
  *
  * <p>Only the REST {@code /api/chat} endpoint (Chrome extension) goes
- * through {@code SYSTEM_PROMPT}. CLI clients (Claude Code, Gemini CLI)
+ * through {@code SYSTEM_PROMPT}. CLI clients (Claude Code and other MCP clients)
  * connect to the MCP-SSE endpoint and carry their own system prompt from
  * their own config — this class is not involved in that path.
  *
