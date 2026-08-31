@@ -1,7 +1,10 @@
 package com.johnanthony.ynab.client;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.johnanthony.ynab.client.YnabModels.Budget;
+import com.johnanthony.ynab.client.YnabModels.CategoryGroup;
+import com.johnanthony.ynab.client.YnabModels.ScheduledTransaction;
 import com.johnanthony.ynab.client.YnabModels.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,7 +32,11 @@ class YnabClientTest {
 	private static final String BASE_URL = "https://api.ynab.com/v1";
 	private static final String TOKEN = "test-token";
 
-	private final ObjectMapper objectMapper = new ObjectMapper();
+	// Mirrors Spring Boot's auto-configured mapper, which disables FAIL_ON_UNKNOWN_PROPERTIES.
+	// Without this the tests diverge from production: a naming mismatch would throw here
+	// but silently yield null (then an empty list) in the running server.
+	private final ObjectMapper objectMapper = new ObjectMapper()
+			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
 	private MockRestServiceServer server;
 	private YnabClient client;
@@ -298,6 +305,51 @@ class YnabClientTest {
 		long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
 
 		assertThat(elapsedMs).as("Retry-After=2 must drive a ~2s wait, longer than default backoff (1.0-1.5s at attempt 0)").isGreaterThanOrEqualTo(1800L);
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("getCategories maps the snake_case data.category_groups envelope key")
+	void getCategoriesDeserializesEnvelope() {
+		String json = """
+				{"data":{"category_groups":[
+				  {"id":"g1","name":"Estate","deleted":false,"hidden":false,
+				   "categories":[
+				     {"id":"c1","name":"Attorney fees","category_group_name":"Estate",
+				      "deleted":false,"hidden":false,"budgeted":0,"activity":-1000,"balance":0}]}
+				]}}""";
+		server.expect(requestTo(BASE_URL + "/budgets/b1/categories"))
+				.andExpect(method(HttpMethod.GET))
+				.andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+
+		List<CategoryGroup> groups = client.getCategories("b1");
+
+		assertThat(groups).as("data.category_groups must deserialize; an empty list here means the envelope record is missing @JsonNaming").hasSize(1);
+		assertThat(groups.getFirst().name()).isEqualTo("Estate");
+		assertThat(groups.getFirst().categories()).hasSize(1);
+		assertThat(groups.getFirst().categories().getFirst().name()).isEqualTo("Attorney fees");
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("getScheduledTransactions maps the snake_case data.scheduled_transactions envelope key")
+	void getScheduledTransactionsDeserializesEnvelope() {
+		String json = """
+				{"data":{"scheduled_transactions":[
+				  {"id":"s1","date_first":"2026-01-01","date_next":"2026-09-01","frequency":"monthly",
+				   "amount":-150000,"memo":null,"account_id":"a1","account_name":"UMB Checking",
+				   "payee_id":"p1","payee_name":"Mortgage Co","category_id":"c1","category_name":"Mortgage",
+				   "transfer_account_id":null,"deleted":false,"subtransactions":[]}
+				]}}""";
+		server.expect(requestTo(BASE_URL + "/budgets/b1/scheduled_transactions"))
+				.andExpect(method(HttpMethod.GET))
+				.andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+
+		List<ScheduledTransaction> scheduled = client.getScheduledTransactions("b1");
+
+		assertThat(scheduled).as("data.scheduled_transactions must deserialize; an empty list here means the envelope record is missing @JsonNaming").hasSize(1);
+		assertThat(scheduled.getFirst().dateNext()).isEqualTo("2026-09-01");
+		assertThat(scheduled.getFirst().categoryName()).isEqualTo("Mortgage");
 		server.verify();
 	}
 }

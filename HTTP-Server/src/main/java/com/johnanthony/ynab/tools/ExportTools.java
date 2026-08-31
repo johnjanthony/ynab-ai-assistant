@@ -5,6 +5,8 @@ import com.johnanthony.ynab.client.YnabClient;
 import com.johnanthony.ynab.client.YnabError;
 import com.johnanthony.ynab.client.YnabModels.Subtransaction;
 import com.johnanthony.ynab.client.YnabModels.Transaction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -44,11 +47,50 @@ public class ExportTools implements YnabToolBean {
 
 	private static final int MAX_ROWS = 10000;
 
-	public ExportTools(ToolUtils utils, @Value("${ynab.export-dir:C:/Work/YNAB/exports}") String exportDir, ObjectMapper objectMapper) {
+	private static final Logger LOG = LoggerFactory.getLogger(ExportTools.class);
+
+	/** Documented fallback so the Windows Service always writes to one predictable place. */
+	static final String DEFAULT_EXPORT_DIR = "C:/Work/YNAB/exports";
+
+	public ExportTools(ToolUtils utils, @Value("${ynab.export-dir:" + DEFAULT_EXPORT_DIR + "}") String exportDir, ObjectMapper objectMapper) {
 		this.utils = utils;
 		this.client = utils.getClient();
-		this.exportDir = exportDir;
+		this.exportDir = resolveExportDir(exportDir);
 		this.objectMapper = objectMapper;
+	}
+
+	/**
+	 * Validates the configured export directory. A non-absolute value is never resolved against the
+	 * service working directory, because the most likely cause is an unexpanded WinSW {@code %VAR%}
+	 * placeholder: WinSW expands {@code <env>} values against the service account's environment, which
+	 * sees Machine-scope variables only, and silently leaves the literal string in place when the variable
+	 * is User-scope. Left alone that wrote exports to {@code HTTP-Server/winsw/%YNAB_EXPORT_DIR%/}.
+	 */
+	private static String resolveExportDir(String configured) {
+		if (configured == null || configured.isBlank()) {
+			LOG.warn("ynab.export-dir is unset or blank; falling back to {}", DEFAULT_EXPORT_DIR);
+			return DEFAULT_EXPORT_DIR;
+		}
+
+		String value = configured.trim();
+		try {
+			if (Path.of(value).isAbsolute()) return value;
+		} catch (InvalidPathException e) {
+			LOG.warn("ynab.export-dir='{}' is not a valid path ({}); falling back to {}", value, e.getMessage(), DEFAULT_EXPORT_DIR);
+			return DEFAULT_EXPORT_DIR;
+		}
+
+		if (value.matches(".*%[A-Za-z_][A-Za-z0-9_]*%.*")) {
+			LOG.warn("ynab.export-dir='{}' contains an unexpanded environment placeholder: set that variable at Machine scope, not User scope, so the Windows Service account can see it. Falling back to {}", value, DEFAULT_EXPORT_DIR);
+		} else {
+			LOG.warn("ynab.export-dir='{}' is not absolute; falling back to {} rather than resolving it under the service working directory", value, DEFAULT_EXPORT_DIR);
+		}
+		return DEFAULT_EXPORT_DIR;
+	}
+
+	/** Resolved export directory actually in use. Package-private for tests. */
+	String exportDir() {
+		return exportDir;
 	}
 
 	private String sanitizeSuffix(String fragment) {

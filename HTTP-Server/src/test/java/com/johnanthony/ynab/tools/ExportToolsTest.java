@@ -252,4 +252,38 @@ class ExportToolsTest {
 		List<Map<String, String>> rows = parseCsv(Path.of((String) result.get("path")));
 		assertThat(rows.get(0)).containsEntry("cleared_status", "reconciled").containsEntry("cleared", "true");
 	}
+
+	@Test
+	@DisplayName("unexpanded WinSW placeholder falls back to the documented default export dir")
+	void unexpandedPlaceholderFallsBackToDefault() {
+		ExportTools t = new ExportTools(new ToolUtils(client, DEFAULT_BUDGET), "%YNAB_EXPORT_DIR%", objectMapper);
+
+		assertThat(t.exportDir())
+				.as("an unexpanded %VAR% must not be treated as a relative path under the service CWD")
+				.isEqualTo("C:/Work/YNAB/exports");
+	}
+
+	@Test
+	@DisplayName("a relative export dir falls back instead of resolving under the service working directory")
+	void relativeExportDirFallsBackToDefault() {
+		ExportTools t = new ExportTools(new ToolUtils(client, DEFAULT_BUDGET), "exports", objectMapper);
+
+		assertThat(t.exportDir()).isEqualTo("C:/Work/YNAB/exports");
+	}
+
+	@Test
+	@DisplayName("an absolute configured export dir is honoured unchanged")
+	void absoluteExportDirIsHonoured() {
+		ExportTools t = new ExportTools(new ToolUtils(client, DEFAULT_BUDGET), tmp.toString(), objectMapper);
+
+		assertThat(t.exportDir()).isEqualTo(tmp.toString());
+	}
+
+	@Test
+	@DisplayName("a blank export dir falls back to the documented default")
+	void blankExportDirFallsBackToDefault() {
+		ExportTools t = new ExportTools(new ToolUtils(client, DEFAULT_BUDGET), "   ", objectMapper);
+
+		assertThat(t.exportDir()).isEqualTo("C:/Work/YNAB/exports");
+	}
 }

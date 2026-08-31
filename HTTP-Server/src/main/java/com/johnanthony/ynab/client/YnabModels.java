@@ -20,16 +20,28 @@ public final class YnabModels {
 
 	private YnabModels() {}
 
+	// Every record here carries @JsonNaming: the YNAB API is snake_case while the shared
+	// Spring Boot ObjectMapper defaults to camelCase. Single-word envelope keys (budgets,
+	// accounts, transactions, month) happen to match without it, which is exactly why the
+	// multi-word ones (category_groups, scheduled_transactions) silently deserialized to
+	// null -> empty list. Annotate new records regardless of whether they appear to need it.
 	// ---- Envelope ----
 
 	public record YnabResponse<T>(T data) {}
 
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record BudgetsData(List<Budget> budgets) {}
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record BudgetData(Budget budget) {}
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record AccountsData(List<Account> accounts) {}
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record CategoriesData(List<CategoryGroup> categoryGroups) {}
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record ScheduledTransactionsData(List<ScheduledTransaction> scheduledTransactions) {}
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record TransactionsData(List<Transaction> transactions) {}
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record MonthData(Month month) {}
 
 	// ---- Domain records ----
