@@ -540,7 +540,7 @@ class ForensicsToolsTest {
 	void searchTransactionsRoutesByAccount() {
 		String creditUuid = "11111111-1111-1111-1111-111111111111";
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
-				new com.johnanthony.ynab.client.YnabModels.Account(creditUuid, "Credit", null, null, false, false, null, null, null)));
+				new com.johnanthony.ynab.client.YnabModels.Account(creditUuid, "Credit", null, null, false, false, null, null, null, null, null, null, null)));
 		when(client.getAccountTransactions(DEFAULT_BUDGET, creditUuid, "2026-01-01")).thenReturn(List.of(
 				tx("2026-01-15", -4250L, "Chipotle", null, "c1", "Restaurants")));
 		when(client.getTransactionsSince(DEFAULT_BUDGET, "2026-01-01")).thenReturn(List.of(
@@ -633,7 +633,7 @@ class ForensicsToolsTest {
 	void searchTransactionsUnresolvableAccount() {
 		String checkingUuid = "33333333-3333-3333-3333-333333333333";
 		when(client.getAccounts(DEFAULT_BUDGET)).thenReturn(List.of(
-				new com.johnanthony.ynab.client.YnabModels.Account(checkingUuid, "Checking", null, null, false, false, null, null, null)));
+				new com.johnanthony.ynab.client.YnabModels.Account(checkingUuid, "Checking", null, null, false, false, null, null, null, null, null, null, null)));
 
 		Map<String, Object> result = (Map<String, Object>) tools.searchTransactions(null, null, "2026-01-01", "2026-01-31", "Nonexistent", null, null, null, null, null, null);
 

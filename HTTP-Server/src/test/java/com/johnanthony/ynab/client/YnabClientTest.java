@@ -2,8 +2,10 @@ package com.johnanthony.ynab.client;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.johnanthony.ynab.client.YnabModels.Account;
 import com.johnanthony.ynab.client.YnabModels.Budget;
 import com.johnanthony.ynab.client.YnabModels.CategoryGroup;
+import com.johnanthony.ynab.client.YnabModels.SaveScheduledTransaction;
 import com.johnanthony.ynab.client.YnabModels.ScheduledTransaction;
 import com.johnanthony.ynab.client.YnabModels.Transaction;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +21,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -350,6 +354,118 @@ class YnabClientTest {
 		assertThat(scheduled).as("data.scheduled_transactions must deserialize; an empty list here means the envelope record is missing @JsonNaming").hasSize(1);
 		assertThat(scheduled.getFirst().dateNext()).isEqualTo("2026-09-01");
 		assertThat(scheduled.getFirst().categoryName()).isEqualTo("Mortgage");
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("Account maps note, transfer_payee_id and the direct-import flags")
+	void accountDeserializesNoteTransferPayeeAndImportFlags() {
+		String json = """
+				{"data":{"accounts":[
+				  {"id":"card-1","name":"Test Card","type":"creditCard","note":"statement: closes 22, due 16",
+				   "transfer_payee_id":"payee-card","direct_import_linked":true,"direct_import_in_error":false}
+				]}}""";
+		server.expect(requestTo(BASE_URL + "/budgets/b1/accounts"))
+				.andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+
+		Account account = client.getAccounts("b1").getFirst();
+
+		assertThat(account.note()).isEqualTo("statement: closes 22, due 16");
+		assertThat(account.transferPayeeId()).isEqualTo("payee-card");
+		assertThat(account.directImportLinked()).isTrue();
+		assertThat(account.directImportInError()).isFalse();
+		server.verify();
+	}
+
+	private static SaveScheduledTransaction payment(long amount) {
+		return new SaveScheduledTransaction("card-1", "2026-11-16", amount, "payee-chk", "auto: statement closed 2026-10-22 ($512.34)", "never");
+	}
+
+	@Test
+	@DisplayName("createScheduledTransaction POSTs a snake_case body wrapped in scheduled_transaction, with no category")
+	void createScheduledTransactionPostsSnakeCaseBody() {
+		server.expect(requestTo(BASE_URL + "/budgets/b1/scheduled_transactions"))
+				.andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$.scheduled_transaction.account_id").value("card-1"))
+				.andExpect(jsonPath("$.scheduled_transaction.payee_id").value("payee-chk"))
+				.andExpect(jsonPath("$.scheduled_transaction.amount").value(512340))
+				.andExpect(jsonPath("$.scheduled_transaction.date").value("2026-11-16"))
+				.andExpect(jsonPath("$.scheduled_transaction.frequency").value("never"))
+				.andExpect(jsonPath("$.scheduled_transaction.memo").value("auto: statement closed 2026-10-22 ($512.34)"))
+				.andExpect(jsonPath("$.scheduled_transaction.category_id").doesNotExist())
+				.andRespond(withStatus(HttpStatus.CREATED)
+						.contentType(MediaType.APPLICATION_JSON)
+						.body("{\"data\":{\"scheduled_transaction\":{\"id\":\"st-1\",\"amount\":512340}}}"));
+
+		ScheduledTransaction created = client.createScheduledTransaction("b1", payment(512_340));
+
+		assertThat(created.id()).isEqualTo("st-1");
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("updateScheduledTransaction PUTs to the entry's own ID and returns the parsed record")
+	void updateScheduledTransactionPutsToItsId() {
+		server.expect(requestTo(BASE_URL + "/budgets/b1/scheduled_transactions/st-1"))
+				.andExpect(method(HttpMethod.PUT))
+				.andExpect(jsonPath("$.scheduled_transaction.amount").value(480000))
+				.andRespond(withSuccess("{\"data\":{\"scheduled_transaction\":{\"id\":\"st-1\",\"amount\":480000}}}", MediaType.APPLICATION_JSON));
+
+		ScheduledTransaction updated = client.updateScheduledTransaction("b1", "st-1", payment(480_000));
+
+		assertThat(updated.id()).isEqualTo("st-1");
+		assertThat(updated.amount()).isEqualTo(480_000L);
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("deleteScheduledTransaction sends DELETE to the entry's own ID")
+	void deleteScheduledTransactionSendsDelete() {
+		server.expect(requestTo(BASE_URL + "/budgets/b1/scheduled_transactions/st-1"))
+				.andExpect(method(HttpMethod.DELETE))
+				.andRespond(withSuccess("{\"data\":{\"scheduled_transaction\":{\"id\":\"st-1\",\"deleted\":true}}}", MediaType.APPLICATION_JSON));
+
+		client.deleteScheduledTransaction("b1", "st-1");
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("a write is never retried on 5xx — a retried create could record a payment twice")
+	void createScheduledTransactionIsNotRetriedOn5xx() {
+		server.expect(once(), requestTo(BASE_URL + "/budgets/b1/scheduled_transactions"))
+				.andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "0"));
+
+		assertThatThrownBy(() -> client.createScheduledTransaction("b1", payment(512_340)))
+				.isInstanceOf(YnabError.UpstreamError.class);
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("a rejected write carries YNAB's error detail in the message")
+	void writeFailureCarriesYnabDetail() {
+		server.expect(requestTo(BASE_URL + "/budgets/b1/scheduled_transactions"))
+				.andRespond(withStatus(HttpStatus.BAD_REQUEST)
+						.contentType(MediaType.APPLICATION_JSON)
+						.body("{\"error\":{\"id\":\"400\",\"name\":\"bad_request\",\"detail\":\"date must be in the future\"}}"));
+
+		assertThatThrownBy(() -> client.createScheduledTransaction("b1", payment(512_340)))
+				.isInstanceOf(YnabError.class)
+				.hasMessageContaining("date must be in the future");
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("a write invalidates the budget's cache so the next read sees the new entry")
+	void writeInvalidatesBudgetCache() {
+		String accounts = "{\"data\":{\"accounts\":[{\"id\":\"a1\",\"name\":\"Checking\"}]}}";
+		server.expect(requestTo(BASE_URL + "/budgets/b1/accounts")).andRespond(withSuccess(accounts, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(BASE_URL + "/budgets/b1/scheduled_transactions"))
+				.andRespond(withSuccess("{\"data\":{\"scheduled_transaction\":{\"id\":\"st-1\"}}}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo(BASE_URL + "/budgets/b1/accounts")).andRespond(withSuccess(accounts, MediaType.APPLICATION_JSON));
+
+		client.getAccounts("b1");
+		client.createScheduledTransaction("b1", payment(512_340));
+		client.getAccounts("b1");
 		server.verify();
 	}
 }

@@ -10,12 +10,17 @@ import com.johnanthony.ynab.client.YnabModels.CategoriesData;
 import com.johnanthony.ynab.client.YnabModels.CategoryGroup;
 import com.johnanthony.ynab.client.YnabModels.Month;
 import com.johnanthony.ynab.client.YnabModels.MonthData;
+import com.johnanthony.ynab.client.YnabModels.SaveScheduledTransaction;
+import com.johnanthony.ynab.client.YnabModels.SaveScheduledTransactionWrapper;
 import com.johnanthony.ynab.client.YnabModels.ScheduledTransaction;
+import com.johnanthony.ynab.client.YnabModels.ScheduledTransactionData;
 import com.johnanthony.ynab.client.YnabModels.ScheduledTransactionsData;
 import com.johnanthony.ynab.client.YnabModels.Transaction;
 import com.johnanthony.ynab.client.YnabModels.TransactionsData;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -66,12 +71,18 @@ import java.util.stream.Collectors;
  * exceptions. Retry count is hard-coded at 3 today; see
  * {@code docs/testing-gaps.md} for why that isn't injectable.
  *
+ * <p><b>Writes are never retried.</b> The scheduled-transaction create,
+ * update and delete make exactly one attempt: a write that failed or timed
+ * out may still have landed, and a retried create could record a payment
+ * twice. A failed write throws, and the caller re-reads YNAB's state before
+ * deciding again. Every write invalidates its budget's cache, success or not.
+ *
  * <h2>Error translation</h2>
  * HTTP status codes are mapped to {@link YnabError} subclasses by
- * {@link #get(String, org.springframework.util.MultiValueMap, Class)}:
+ * {@link #throwForMappedStatus(int, String, java.util.Map)}, for reads and writes alike:
  * 401 → {@code InvalidTokenError}, 404 → {@code NotFoundError},
- * 429 (after exhausted retries) → {@code RateLimitError}, 403/5xx →
- * {@code UpstreamError}. Error-body {@code detail} and {@code name}
+ * 429 (after exhausted retries on a read) → {@code RateLimitError}, 403/5xx →
+ * {@code UpstreamError}. Any other non-2xx is an {@code UpstreamError}. Error-body {@code detail} and {@code name}
  * fields are extracted into the exception message via
  * {@link #ynabDetail(java.util.Map)}.
  */
@@ -155,6 +166,22 @@ public class YnabClient {
 		return lastResponse;
 	}
 
+	/** Throws the typed error for the statuses reads and writes share. Any other non-2xx is left to the caller. */
+	private void throwForMappedStatus(int status, String path, Map<String, Object> body) {
+		if (status == 401) throw new YnabError.InvalidTokenError("YNAB rejected the token: " + ynabDetail(body));
+		if (status == 404) throw new YnabError.NotFoundError("YNAB resource not found at " + path + ": " + ynabDetail(body));
+		if (status == 429) throw new YnabError.RateLimitError("Rate limited by YNAB on " + path);
+		if (status == 403 || (status >= 500 && status < 600)) throw new YnabError.UpstreamError("YNAB returned " + status + " on " + path + ": " + ynabDetail(body));
+	}
+
+	private <T> T dataOf(Map<String, Object> body, String path, Class<T> dataType) {
+		Object data = body.get("data");
+		if (!(data instanceof Map)) {
+			throw new YnabError.UpstreamError("Unexpected response shape from " + path + ": missing 'data' object");
+		}
+		return objectMapper.convertValue(data, dataType);
+	}
+
 	private <T> T get(String path, MultiValueMap<String, String> params, Class<T> dataType) {
 		if (params == null) params = new LinkedMultiValueMap<>();
 		ResponseEntity<Map<String, Object>> response = requestWithRetry(path, params);
@@ -166,17 +193,40 @@ public class YnabClient {
 		Map<String, Object> body = response.getBody();
 		if (body == null) body = Collections.emptyMap();
 
-		if (status == 401) throw new YnabError.InvalidTokenError("YNAB rejected the token: " + ynabDetail(body));
-		if (status == 404) throw new YnabError.NotFoundError("YNAB resource not found at " + path + ": " + ynabDetail(body));
-		if (status == 429) throw new YnabError.RateLimitError("Rate limited by YNAB on " + path);
-		if (status == 403 || (status >= 500 && status < 600)) throw new YnabError.UpstreamError("YNAB returned " + status + " on " + path + ": " + ynabDetail(body));
+		throwForMappedStatus(status, path, body);
 		if (status < 200 || status >= 300) throw new YnabError.UpstreamError("Unexpected " + status + " on " + path);
 
-		Object data = body.get("data");
-		if (!(data instanceof Map)) {
-			throw new YnabError.UpstreamError("Unexpected response shape from " + path + ": missing 'data' object");
+		return dataOf(body, path, dataType);
+	}
+
+	/**
+	 * Sends one write and returns the response body. Exactly one attempt: a write that failed or timed
+	 * out may still have landed, and retrying a create could record a payment twice. The budget's cache
+	 * is invalidated whatever the outcome, so the next read sees YNAB's actual state.
+	 */
+	private Map<String, Object> write(String budgetId, HttpMethod method, String path, Object requestBody) {
+		try {
+			ResponseEntity<Map<String, Object>> response;
+			try {
+				RestClient.RequestBodySpec spec = restClient.method(method).uri(uriBuilder -> uriBuilder.path(path).build());
+				if (requestBody != null) spec = spec.contentType(MediaType.APPLICATION_JSON).body(requestBody);
+				response = spec.retrieve()
+						.onStatus(status -> true, (req, res) -> {})
+						.toEntity(new ParameterizedTypeReference<Map<String, Object>>() {});
+			} catch (Exception e) {
+				throw new YnabError.UpstreamError("Network error calling " + path + ": " + e.getMessage(), e);
+			}
+
+			int status = response.getStatusCode().value();
+			Map<String, Object> body = response.getBody();
+			if (body == null) body = Collections.emptyMap();
+
+			throwForMappedStatus(status, path, body);
+			if (status < 200 || status >= 300) throw new YnabError.UpstreamError("YNAB returned " + status + " on " + path + ": " + ynabDetail(body));
+			return body;
+		} finally {
+			invalidateBudget(budgetId);
 		}
-		return objectMapper.convertValue(data, dataType);
 	}
 
 	// --- cache plumbing ---
@@ -359,5 +409,23 @@ public class YnabClient {
 			invalidateBudget(budgetId);
 			throw e;
 		}
+	}
+
+	// --- scheduled-transaction writes (never retried) ---
+
+	public ScheduledTransaction createScheduledTransaction(String budgetId, SaveScheduledTransaction txn) {
+		String path = "/budgets/" + budgetId + "/scheduled_transactions";
+		Map<String, Object> body = write(budgetId, HttpMethod.POST, path, new SaveScheduledTransactionWrapper(txn));
+		return dataOf(body, path, ScheduledTransactionData.class).scheduledTransaction();
+	}
+
+	public ScheduledTransaction updateScheduledTransaction(String budgetId, String scheduledTransactionId, SaveScheduledTransaction txn) {
+		String path = "/budgets/" + budgetId + "/scheduled_transactions/" + scheduledTransactionId;
+		Map<String, Object> body = write(budgetId, HttpMethod.PUT, path, new SaveScheduledTransactionWrapper(txn));
+		return dataOf(body, path, ScheduledTransactionData.class).scheduledTransaction();
+	}
+
+	public void deleteScheduledTransaction(String budgetId, String scheduledTransactionId) {
+		write(budgetId, HttpMethod.DELETE, "/budgets/" + budgetId + "/scheduled_transactions/" + scheduledTransactionId, null);
 	}
 }

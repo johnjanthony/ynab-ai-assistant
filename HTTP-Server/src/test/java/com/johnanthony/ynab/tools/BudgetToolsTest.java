@@ -33,7 +33,7 @@ class BudgetToolsTest {
 	}
 
 	private static Account account(String id, String name, String type, boolean onBudget, boolean closed, long balance, long cleared, long uncleared) {
-		return new Account(id, name, type, onBudget, closed, false, balance, cleared, uncleared);
+		return new Account(id, name, type, onBudget, closed, false, balance, cleared, uncleared, null, null, null, null);
 	}
 
 	private static CategoryGroup group(String name, boolean deleted, boolean hidden, List<Category> categories) {

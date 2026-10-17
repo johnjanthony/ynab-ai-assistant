@@ -49,7 +49,7 @@ class ForecastToolsTest {
 	}
 
 	private static Account account(String id, String name, String type, boolean onBudget, boolean closed, long balance) {
-		return new Account(id, name, type, onBudget, closed, false, balance, null, null);
+		return new Account(id, name, type, onBudget, closed, false, balance, null, null, null, null, null, null);
 	}
 
 	// --- listScheduledTransactions ---

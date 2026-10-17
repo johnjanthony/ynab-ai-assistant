@@ -30,7 +30,7 @@ class ToolUtilsResolveTest {
 	}
 
 	private Account account(String id, String name, boolean closed, boolean deleted) {
-		return new Account(id, name, null, null, closed, deleted, null, null, null);
+		return new Account(id, name, null, null, closed, deleted, null, null, null, null, null, null, null);
 	}
 
 	private CategoryGroup categoryGroup(String name, boolean deleted, boolean hidden, List<Category> categories) {

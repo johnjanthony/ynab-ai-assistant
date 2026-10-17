@@ -1,5 +1,6 @@
 package com.johnanthony.ynab.client;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 
@@ -43,6 +44,25 @@ public final class YnabModels {
 	public record TransactionsData(List<Transaction> transactions) {}
 	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 	public record MonthData(Month month) {}
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record ScheduledTransactionData(ScheduledTransaction scheduledTransaction) {}
+
+	// ---- Request bodies ----
+
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	public record SaveScheduledTransactionWrapper(SaveScheduledTransaction scheduledTransaction) {}
+
+	/** Body of a scheduled-transaction create or update. Null fields are left out, so YNAB keeps its defaults. */
+	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public record SaveScheduledTransaction(
+			String accountId,
+			String date,
+			Long amount,
+			String payeeId,
+			String memo,
+			String frequency
+	) {}
 
 	// ---- Domain records ----
 
@@ -67,7 +87,11 @@ public final class YnabModels {
 			Boolean deleted,
 			Long balance,
 			Long clearedBalance,
-			Long unclearedBalance
+			Long unclearedBalance,
+			String note,
+			String transferPayeeId,
+			Boolean directImportLinked,
+			Boolean directImportInError
 	) {}
 
 	@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
