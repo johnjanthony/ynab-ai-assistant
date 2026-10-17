@@ -1,0 +1,215 @@
+package com.johnanthony.ynab.payments;
+
+import com.johnanthony.ynab.client.YnabClient;
+import com.johnanthony.ynab.client.YnabError;
+import com.johnanthony.ynab.client.YnabModels.Account;
+import com.johnanthony.ynab.client.YnabModels.SaveScheduledTransaction;
+import com.johnanthony.ynab.client.YnabModels.ScheduledTransaction;
+import com.johnanthony.ynab.payments.AlertMailer.AlertMailException;
+import com.johnanthony.ynab.payments.CardPaymentScheduler.RunReport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.scheduling.TaskScheduler;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class CardPaymentSchedulerTest {
+
+	private static final String TERMS = "statement: closes 16, due 11";
+	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-17T18:00:00Z"), ZoneId.of("America/Denver"));
+
+	private final YnabClient client = mock(YnabClient.class);
+	private final AlertMailer mailer = mock(AlertMailer.class);
+	private final TaskScheduler taskScheduler = mock(TaskScheduler.class);
+
+	private static Account checking() {
+		return new Account("chk-1", "Test Checking", "checking", true, false, false, 5_000_000L, 5_000_000L, 0L, null, "payee-chk", true, false);
+	}
+
+	private static Account card(String id, String name, boolean inError, long clearedBalance) {
+		return new Account(id, name, "creditCard", true, false, false, clearedBalance, clearedBalance, 0L, TERMS, "payee-" + id, true, inError);
+	}
+
+	private CardPaymentScheduler scheduler(String fundingAccount, boolean dryRun) {
+		return new CardPaymentScheduler(client, mailer, CLOCK, taskScheduler, "b1", fundingAccount, dryRun);
+	}
+
+	private void budgetWith(Account... accounts) {
+		when(client.getAccounts("b1")).thenReturn(List.of(accounts));
+	}
+
+	private String emailBody() {
+		ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+		verify(mailer).send(anyString(), body.capture());
+		return body.getValue();
+	}
+
+	@BeforeEach
+	void setUp() {
+		budgetWith(checking(), card("card-1", "Test Card", false, -1_234_560));
+		when(client.getScheduledTransactions("b1")).thenReturn(List.of());
+		when(client.getAccountTransactions(eq("b1"), anyString(), anyString())).thenReturn(List.of());
+	}
+
+	@Test
+	@DisplayName("dry run writes nothing but reports the create it would make")
+	void dryRunWritesNothingButReportsTheCreate() {
+		RunReport report = scheduler("Test Checking", true).runOnce();
+
+		verify(client, never()).createScheduledTransaction(any(), any());
+		assertThat(report.actions()).singleElement().asString().contains("would create");
+	}
+
+	@Test
+	@DisplayName("a live run creates a one-time transfer on the card, paid from the funding account, dated the due date")
+	void liveRunCreatesTransferOnCardWithFundingPayee() {
+		scheduler("Test Checking", false).runOnce();
+
+		verify(client).createScheduledTransaction("b1", new SaveScheduledTransaction(
+				"card-1", "2026-11-11", 1_234_560L, "payee-chk", "auto: statement closed 2026-10-16 ($1,234.56)", "never"));
+	}
+
+	@Test
+	@DisplayName("a live run updates the scheduler's own entry in place when the estimate moved")
+	void liveRunUpdatesOwnEntry() {
+		ScheduledTransaction own = new ScheduledTransaction("st-1", "2026-11-11", "2026-11-11", "never", 1_100_000L,
+				"auto: statement closed 2026-10-16 ($1,100.00)", "card-1", null, "payee-chk", null, null, null, "chk-1", false, List.of());
+		when(client.getScheduledTransactions("b1")).thenReturn(List.of(own));
+
+		scheduler("chk-1", false).runOnce();
+
+		verify(client).updateScheduledTransaction("b1", "st-1", new SaveScheduledTransaction(
+				"card-1", "2026-11-11", 1_234_560L, "payee-chk", "auto: statement closed 2026-10-16 ($1,234.56)", "never"));
+	}
+
+	@Test
+	@DisplayName("a live run deletes the scheduler's own entry once nothing is owed")
+	void liveRunDeletesOwnEntryWhenNothingOwed() {
+		budgetWith(checking(), card("card-1", "Test Card", false, 0));
+		ScheduledTransaction own = new ScheduledTransaction("st-1", "2026-11-11", "2026-11-11", "never", 1_100_000L,
+				"auto: statement closed 2026-10-16 ($1,100.00)", "card-1", null, "payee-chk", null, null, null, "chk-1", false, List.of());
+		when(client.getScheduledTransactions("b1")).thenReturn(List.of(own));
+
+		scheduler("Test Checking", false).runOnce();
+
+		verify(client).deleteScheduledTransaction("b1", "st-1");
+	}
+
+	@Test
+	@DisplayName("the budget cache is cleared before anything is read, so decisions use fresh data")
+	void cacheIsClearedBeforeReading() {
+		scheduler("Test Checking", true).runOnce();
+
+		InOrder order = inOrder(client);
+		order.verify(client).clearBudgetCache("b1");
+		order.verify(client).getAccounts("b1");
+	}
+
+	@Test
+	@DisplayName("problems from several cards go out in one email")
+	void problemsFromSeveralCardsGoOutInOneEmail() {
+		budgetWith(checking(), card("card-a", "Card A", true, -100_000), card("card-b", "Card B", true, -200_000));
+
+		scheduler("Test Checking", true).runOnce();
+
+		assertThat(emailBody()).contains("Card A").contains("Card B");
+	}
+
+	@Test
+	@DisplayName("one card failing does not stop the others, and its failure is emailed")
+	void oneCardFailingDoesNotStopTheOthers() {
+		budgetWith(checking(), card("card-a", "Card A", false, -100_000), card("card-b", "Card B", false, -200_000));
+		when(client.getAccountTransactions(eq("b1"), eq("card-a"), anyString())).thenThrow(new YnabError.UpstreamError("boom"));
+
+		scheduler("Test Checking", false).runOnce();
+
+		verify(client).createScheduledTransaction(eq("b1"), any(SaveScheduledTransaction.class));
+		assertThat(emailBody()).contains("Card A").contains("boom");
+	}
+
+	@Test
+	@DisplayName("a funding account that matches nothing writes nothing and is emailed")
+	void unknownFundingAccountIsAProblem() {
+		scheduler("Nope", false).runOnce();
+
+		verify(client, never()).createScheduledTransaction(any(), any());
+		verify(client, never()).updateScheduledTransaction(any(), any(), any());
+		verify(client, never()).deleteScheduledTransaction(any(), any());
+		assertThat(emailBody()).contains("funding account");
+	}
+
+	@Test
+	@DisplayName("a funding account left as a %VAR% placeholder is emailed with the Machine scope fix")
+	void unexpandedFundingPlaceholderIsAProblem() {
+		scheduler("%CARD_PAYMENTS_FUNDING_ACCOUNT%", false).runOnce();
+
+		verify(client, never()).createScheduledTransaction(any(), any());
+		assertThat(emailBody()).contains("Machine scope");
+	}
+
+	@Test
+	@DisplayName("a YNAB failure before any card is reached is a problem, not a silent miss")
+	void ynabFailureIsAProblem() {
+		when(client.getAccounts("b1")).thenThrow(new YnabError.InvalidTokenError("YNAB rejected the token: expired"));
+
+		RunReport report = scheduler("Test Checking", false).runOnce();
+
+		assertThat(report.problems()).singleElement().asString().contains("expired");
+		assertThat(emailBody()).contains("expired");
+	}
+
+	@Test
+	@DisplayName("a failed email is logged, never thrown out of the run")
+	void mailFailureIsLoggedNotThrown() {
+		budgetWith(checking(), card("card-1", "Test Card", true, -1_234_560));
+		doThrow(new AlertMailException("HTTP 500")).when(mailer).send(anyString(), anyString());
+
+		RunReport report = scheduler("Test Checking", false).runOnce();
+
+		assertThat(report.problems()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("a run with no problems sends no email")
+	void noProblemsNoEmail() {
+		scheduler("Test Checking", false).runOnce();
+
+		verify(mailer, never()).send(any(), any());
+	}
+
+	@Test
+	@DisplayName("a broken alert setup is reported on every run, even with nothing else wrong")
+	void mailerMisconfigurationIsReportedEveryRun() {
+		when(mailer.configurationProblems()).thenReturn(List.of("ynab.card-payments.alert.to is not set"));
+
+		RunReport report = scheduler("Test Checking", true).runOnce();
+
+		assertThat(report.problems()).contains("ynab.card-payments.alert.to is not set");
+		verify(mailer, never()).send(any(), any());
+	}
+
+	@Test
+	@DisplayName("startup schedules a catch-up run 30 seconds out, for days missed while the PC was off")
+	void startupSchedulesACatchUpRun() {
+		scheduler("Test Checking", true).onStartup();
+
+		verify(taskScheduler).schedule(any(Runnable.class), eq(CLOCK.instant().plusSeconds(30)));
+	}
+}

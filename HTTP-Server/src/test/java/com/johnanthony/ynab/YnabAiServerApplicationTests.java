@@ -1,11 +1,13 @@
 package com.johnanthony.ynab;
 
+import com.johnanthony.ynab.payments.CardPaymentScheduler;
 import com.johnanthony.ynab.tools.YnabToolBean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 
 import java.util.List;
 
@@ -25,6 +27,15 @@ class YnabAiServerApplicationTests {
 
 	@Autowired
 	private ToolCallbackProvider toolCallbackProvider;
+
+	@Autowired
+	private ApplicationContext applicationContext;
+
+	@Test
+	@DisplayName("the card payment scheduler is absent unless explicitly enabled — a test or second instance must never write payments")
+	void cardPaymentSchedulerIsAbsentUnlessEnabled() {
+		assertThat(applicationContext.getBeanNamesForType(CardPaymentScheduler.class)).isEmpty();
+	}
 
 	@Test
 	@DisplayName("Spring context loads: all 5 tool beans discovered via the YnabToolBean marker")

@@ -21,8 +21,13 @@ public record PaymentMemo(LocalDate close, long amountMilliunits) {
 	private static final Pattern FORM = Pattern.compile(Pattern.quote(PREFIX) + "(\\d{4}-\\d{2}-\\d{2}) \\(\\$(\\d{1,3}(?:,\\d{3})*\\.\\d{2})\\)");
 
 	public static String format(LocalDate close, long amountMilliunits) {
+		return PREFIX + close + " (" + dollars(amountMilliunits) + ")";
+	}
+
+	/** Milliunits as dollars with thousands separators, for example {@code $1,234.56}. */
+	static String dollars(long amountMilliunits) {
 		BigDecimal dollars = BigDecimal.valueOf(amountMilliunits, 3).setScale(2, RoundingMode.HALF_UP);
-		return PREFIX + close + " ($" + String.format(Locale.US, "%,.2f", dollars) + ")";
+		return "$" + String.format(Locale.US, "%,.2f", dollars);
 	}
 
 	/** Empty for null or any memo not in exactly the {@link #format} form. */
