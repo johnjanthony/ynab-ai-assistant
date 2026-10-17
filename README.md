@@ -62,6 +62,37 @@ Set at **System level** (not User level) so the Windows Service can read them. A
 | `YNAB_DEFAULT_BUDGET_ID` | ✅ | Default budget UUID (or `last-used`) |
 | `GEMINI_API_KEY` | ✅ | Gemini API key — used by the Chrome extension (Agentic Mode) |
 | `YNAB_EXPORT_DIR` | optional | Export path (default: `C:/Work/YNAB/exports`) |
+| `CARD_PAYMENTS_ENABLED` | optional | `true` turns on the credit card payment scheduler (off by default) |
+| `CARD_PAYMENTS_DRY_RUN` | optional | Default `true`: the scheduler logs what it would do and writes nothing. `false` lets it write to YNAB |
+| `CARD_PAYMENTS_FUNDING_ACCOUNT` | optional | Name or ID of the account the card autopays come from |
+| `AGENTMAIL_API_KEY` | optional | AgentMail API key for the scheduler's problem emails |
+| `CARD_PAYMENTS_ALERT_FROM` | optional | AgentMail inbox the problem emails are sent from |
+| `CARD_PAYMENTS_ALERT_TO` | optional | Address the problem emails go to |
+
+---
+
+## Credit Card Payment Scheduler
+
+Optional and off by default. Once a credit card's statement closes, the server records the expected autopay in YNAB as a one-time scheduled transfer from the funding account, dated the due date - the same shape YNAB's "Record Payment" makes. The amount is the card's cleared balance as of the closing date, and it is kept in sync daily until the due date as late transactions clear. Problems are emailed; a successful run sends nothing.
+
+A card takes part only when both of these hold:
+
+- It is linked to its bank for automatic import. An unlinked card's cleared status moves only on a manual file import, so its balance on the closing date cannot be trusted.
+- Its YNAB account note has a statement line, edited in the YNAB app:
+
+  ```text
+  statement: closes 22, due 16
+  ```
+
+  The numbers are days of the month, and a day past a month's end means its last day (`31` is month end). Other text in the note is fine. A card with no statement line is skipped silently, and a malformed one is emailed.
+
+Choose the closing day whose YNAB cleared balance matches the statement, which can sit a day or two off the date printed on the statement.
+
+The scheduler marks its own entries with a memo such as `auto: statement closed 2026-10-22 ($512.34)`, and changes only those, only while their amount still matches the memo. It never touches a payment you entered or edited. To stop it for one statement, set its entry's amount to $0 or record your own payment. Deleting the entry is not enough, because the next run creates it again.
+
+It runs daily at 06:00 and about 30 seconds after the service starts, and only in the Windows Service: the `stdio` profile never runs it. Leave `CARD_PAYMENTS_DRY_RUN` at `true` first and check `HTTP-Server/logs/ynab-ai-server.out.log` for its `[dry run] would ...` lines before letting it write.
+
+At most one email goes out per run, listing everything that stopped a payment from being recorded: a YNAB API failure, a malformed statement line, a linked card whose bank connection needs attention in YNAB, a funding account that cannot be found, a likely duplicate payment, or a setting left as an unexpanded `%VAR%` placeholder.
 
 ---
 

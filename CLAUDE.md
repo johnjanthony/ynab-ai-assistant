@@ -42,7 +42,7 @@ That stops the WinSW service, runs `mvn clean package -DskipTests`, and starts i
 
 ## Environment variables: scope matters
 
-Required: `YNAB_PERSONAL_TOKEN`, `YNAB_DEFAULT_BUDGET_ID`, `GEMINI_API_KEY`. Optional: `YNAB_EXPORT_DIR`.
+Required: `YNAB_PERSONAL_TOKEN`, `YNAB_DEFAULT_BUDGET_ID`, `GEMINI_API_KEY`. Optional: `YNAB_EXPORT_DIR`, and the card payment scheduler's `CARD_PAYMENTS_ENABLED`, `CARD_PAYMENTS_DRY_RUN`, `CARD_PAYMENTS_FUNDING_ACCOUNT`, `AGENTMAIL_API_KEY`, `CARD_PAYMENTS_ALERT_FROM` and `CARD_PAYMENTS_ALERT_TO`.
 
 `HTTP-Server/winsw/ynab-ai-server.xml` passes each through as a `%VAR%` placeholder. WinSW expands those against the **service account's** environment, which contains Machine-scope variables only — a User-scope variable is invisible there, and WinSW then leaves the literal string `%VAR%` in place rather than failing.
 
