@@ -40,6 +40,8 @@ That stops the WinSW service, runs `mvn clean package -DskipTests`, and starts i
 - Editing source changes nothing until you rebuild and restart the service.
 - The service sees only **Machine-scope** environment variables (see below).
 
+The SSE transport depends on `spring.ai.mcp.server.keep-alive-interval=30s` in `application-http.properties`. Without server pings, Claude Code drops an idle SSE stream after about 6 minutes and silently reconnects to a fresh session it never initializes. The MCP SDK holds every request on such a session, so tool calls then fail with "The operation timed out" after 60s, while the server logs nothing. If that symptom returns, check the pings first: a fresh session opened by hand will still answer instantly.
+
 ## Environment variables: scope matters
 
 Required: `YNAB_PERSONAL_TOKEN`, `YNAB_DEFAULT_BUDGET_ID`, `GEMINI_API_KEY`. Optional: `YNAB_EXPORT_DIR`, and the card payment scheduler's `CARD_PAYMENTS_ENABLED`, `CARD_PAYMENTS_DRY_RUN`, `CARD_PAYMENTS_FUNDING_ACCOUNT`, `AGENTMAIL_API_KEY`, `CARD_PAYMENTS_ALERT_FROM`, `CARD_PAYMENTS_ALERT_TO` and `CARD_PAYMENTS_EMAIL_CHANGES`. The scheduler runs only in the `http` profile, and its non-secret settings may be literal values in the service XML rather than `%VAR%` placeholders.
