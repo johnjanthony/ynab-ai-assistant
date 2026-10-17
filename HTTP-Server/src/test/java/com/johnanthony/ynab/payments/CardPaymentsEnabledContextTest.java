@@ -7,6 +7,7 @@ import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 		"ynab.personal-token=test-token",
 		"spring.ai.google.genai.api-key=test-key"
 })
+@ActiveProfiles("http")
 class CardPaymentsEnabledContextTest {
 
 	@MockitoBean

@@ -46,7 +46,11 @@ class PaymentPlannerTest {
 	}
 
 	private static ScheduledTransaction ownEntry(String id, long amount, long memoAmount, LocalDate memoClose) {
-		return scheduled(id, "card-1", "2026-11-11", amount, PaymentMemo.format(memoClose, memoAmount), "chk-1");
+		return ownEntry(id, amount, memoAmount, memoClose, "2026-11-11");
+	}
+
+	private static ScheduledTransaction ownEntry(String id, long amount, long memoAmount, LocalDate memoClose, String date) {
+		return scheduled(id, "card-1", date, amount, PaymentMemo.format(memoClose, memoAmount), "chk-1");
 	}
 
 	private CardDecision plan(Account card, List<Transaction> txns, List<ScheduledTransaction> scheduled) {
@@ -149,6 +153,14 @@ class PaymentPlannerTest {
 	}
 
 	@Test
+	@DisplayName("an own entry whose date John moved is never touched again, even with its amount unchanged")
+	void ownEntryWithMovedDateIsLeftAlone() {
+		List<ScheduledTransaction> scheduled = List.of(ownEntry("st-1", 1_100_000, 1_100_000, CLOSE, "2026-11-13"));
+
+		assertThat(plan(card(-1_234_560), List.of(), scheduled)).isEqualTo(new Leave("edited by hand"));
+	}
+
+	@Test
 	@DisplayName("an own entry John set to $0 to stop the cycle is left alone, not replaced")
 	void zeroedOwnEntryIsLeftAlone() {
 		List<ScheduledTransaction> scheduled = List.of(ownEntry("st-1", 0, 1_100_000, CLOSE));
@@ -187,11 +199,32 @@ class PaymentPlannerTest {
 	}
 
 	@Test
-	@DisplayName("an own entry naming the previous close is not this cycle's entry")
+	@DisplayName("an own entry naming the previous close, dated the previous due date, is not this cycle's entry")
 	void ownEntryFromPreviousCycleIsNotThisCyclesEntry() {
-		List<ScheduledTransaction> scheduled = List.of(ownEntry("st-old", 900_000, 900_000, d("2026-09-16")));
+		List<ScheduledTransaction> scheduled = List.of(ownEntry("st-old", 900_000, 900_000, d("2026-09-16"), "2026-10-11"));
 
 		assertThat(plan(card(-1_234_560), List.of(), scheduled)).isInstanceOf(Create.class);
+	}
+
+	@Test
+	@DisplayName("after the note's closing day changes, the entry dated this cycle's due date is still the scheduler's own, not a reason to create a second")
+	void ownEntryStaysOwnAfterClosingDayChange() {
+		// Created while the note said "closes 15": its memo names Oct 15, but it pays the statement due Nov 11.
+		List<ScheduledTransaction> scheduled = List.of(ownEntry("st-1", 1_100_000, 1_100_000, d("2026-10-15")));
+
+		assertThat(plan(card(-1_234_560), List.of(), scheduled)).isInstanceOfSatisfying(Update.class, u -> {
+			assertThat(u.scheduledTransactionId()).isEqualTo("st-1");
+			assertThat(u.cycle().close()).isEqualTo(CLOSE);
+		});
+	}
+
+	@Test
+	@DisplayName("the scheduler's entry already entered in the register (Enter Now) counts as recorded, not as missing")
+	void ownEntryEnteredInRegisterCountsAsRecorded() {
+		Transaction entered = new Transaction("t-1", "2026-10-17", 1_100_000L, PaymentMemo.format(CLOSE, 1_100_000), "uncleared", true,
+				"card-1", "Test Card", null, null, null, null, "chk-1", false, List.of());
+
+		assertThat(plan(card(-1_234_560), List.of(entered), List.of())).isEqualTo(new Leave("payment already recorded"));
 	}
 
 	@Test

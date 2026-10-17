@@ -2,6 +2,7 @@ package com.johnanthony.ynab.payments;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ import java.util.stream.Stream;
  * into the path as-is, as the working Python sender in John's mail-tool does.
  */
 @Component
+@Profile("http")
 @ConditionalOnProperty(name = "ynab.card-payments.enabled", havingValue = "true")
 public class AlertMailer {
 

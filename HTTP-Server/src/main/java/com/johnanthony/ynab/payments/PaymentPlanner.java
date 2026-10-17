@@ -26,8 +26,8 @@ import static java.lang.Boolean.TRUE;
  * minus whatever cleared after the close, which the bank puts on the next statement.
  *
  * <p>Only entries carrying the scheduler's memo for this cycle are ever changed, and only while their
- * amount still equals the amount in that memo. Any other transfer into the card is John's payment,
- * attributed to the cycle whose due date is nearest its date.
+ * amount still equals the amount in that memo and their date is still the due date. Any other transfer
+ * into the card is John's payment, attributed to the cycle whose due date is nearest its date.
  */
 public final class PaymentPlanner {
 
@@ -64,14 +64,22 @@ public final class PaymentPlanner {
 			Optional<PaymentMemo> memo = PaymentMemo.parse(s.memo());
 			if (memo.isPresent()) {
 				// Whatever its amount now: John stops a cycle by setting the entry to $0, which must read as an edit, not as no entry.
-				if (card.id().equals(s.accountId()) && memo.get().close().equals(cycle.close())) own.add(s);
+				// Its date counts as well as its memo, so changing the note's closing day does not orphan an existing entry.
+				boolean thisCycle = memo.get().close().equals(cycle.close()) || cycle.owns(LocalDate.parse(s.dateNext()));
+				if (card.id().equals(s.accountId()) && thisCycle) own.add(s);
 			} else if ((intoCard || fromFundingSide) && cycle.owns(LocalDate.parse(s.dateNext()))) {
 				otherPayment = true;
 			}
 		}
 		for (Transaction t : cardTransactions) {
-			if (TRUE.equals(t.deleted()) || PaymentMemo.parse(t.memo()).isPresent()) continue;
-			if (t.amount() > 0 && t.transferAccountId() != null && cycle.owns(LocalDate.parse(t.date()))) otherPayment = true;
+			if (TRUE.equals(t.deleted())) continue;
+			Optional<PaymentMemo> memo = PaymentMemo.parse(t.memo());
+			if (memo.isPresent()) {
+				// The scheduler's entry for this cycle, already in the register (Enter Now): recorded, and no longer the scheduler's to change.
+				if (memo.get().close().equals(cycle.close())) otherPayment = true;
+			} else if (t.amount() > 0 && t.transferAccountId() != null && cycle.owns(LocalDate.parse(t.date()))) {
+				otherPayment = true;
+			}
 		}
 
 		if (own.size() > 1) {
@@ -87,7 +95,8 @@ public final class PaymentPlanner {
 
 		ScheduledTransaction entry = own.getFirst();
 		long written = PaymentMemo.parse(entry.memo()).orElseThrow().amountMilliunits();
-		if (entry.amount() != written) return new Leave("edited by hand");
+		// An update rewrites the whole entry, so a moved date is an edit too, not just a changed amount.
+		if (entry.amount() != written || !cycle.due().toString().equals(entry.dateNext())) return new Leave("edited by hand");
 		if (owed <= 0) return new Delete(entry.id());
 		if (owed == written) return new Leave("up to date");
 		return new Update(entry.id(), cycle, owed);

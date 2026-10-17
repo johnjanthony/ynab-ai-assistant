@@ -6,9 +6,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,10 +33,20 @@ class YnabAiServerApplicationTests {
 	@Autowired
 	private ApplicationContext applicationContext;
 
+	@Autowired
+	private ClientHttpRequestFactorySettings httpClientSettings;
+
 	@Test
-	@DisplayName("the card payment scheduler is absent unless explicitly enabled — a test or second instance must never write payments")
+	@DisplayName("the card payment scheduler is absent unless explicitly enabled - a test or second instance must never write payments")
 	void cardPaymentSchedulerIsAbsentUnlessEnabled() {
 		assertThat(applicationContext.getBeanNamesForType(CardPaymentScheduler.class)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("outbound YNAB and AgentMail calls time out, so a hung connection cannot stall the unattended card payment run forever")
+	void outboundHttpCallsHaveTimeouts() {
+		assertThat(httpClientSettings.connectTimeout()).isEqualTo(Duration.ofSeconds(10));
+		assertThat(httpClientSettings.readTimeout()).isEqualTo(Duration.ofSeconds(30));
 	}
 
 	@Test

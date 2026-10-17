@@ -430,7 +430,7 @@ class YnabClientTest {
 	}
 
 	@Test
-	@DisplayName("a write is never retried on 5xx — a retried create could record a payment twice")
+	@DisplayName("a write is never retried on 5xx - a retried create could record a payment twice")
 	void createScheduledTransactionIsNotRetriedOn5xx() {
 		server.expect(once(), requestTo(BASE_URL + "/budgets/b1/scheduled_transactions"))
 				.andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "0"));

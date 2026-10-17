@@ -88,9 +88,11 @@ A card takes part only when both of these hold:
 
 Choose the closing day whose YNAB cleared balance matches the statement, which can sit a day or two off the date printed on the statement.
 
-The scheduler marks its own entries with a memo such as `auto: statement closed 2026-10-22 ($512.34)`, and changes only those, only while their amount still matches the memo. It never touches a payment you entered or edited. To stop it for one statement, set its entry's amount to $0 or record your own payment. Deleting the entry is not enough, because the next run creates it again.
+The scheduler marks its own entries with a memo such as `auto: statement closed 2026-10-22 ($512.34)`, and changes only those, only while their amount still matches the memo and their date is still the due date. It never touches a payment you entered or edited. To stop it for one statement, set its entry's amount to $0. Deleting the entry is not enough, because the next run creates it again. To use your own payment instead, record yours and then delete the scheduler's entry; a run that sees both in between reports them as a likely duplicate.
 
-It runs daily at 06:00 and about 30 seconds after the service starts, and only in the Windows Service: the `stdio` profile never runs it. Leave `CARD_PAYMENTS_DRY_RUN` at `true` first and check `HTTP-Server/logs/ynab-ai-server.out.log` for its `[dry run] would ...` lines before letting it write.
+It runs daily at 06:00 and about 30 seconds after the service starts, and only in the Windows Service (the `http` profile). Any other run of the server, including the `stdio` profile and tests, never starts it. Leave `CARD_PAYMENTS_DRY_RUN` at `true` first and check `HTTP-Server/logs/ynab-ai-server.out.log` for its `[dry run] would ...` lines before letting it write.
+
+The non-secret settings (`CARD_PAYMENTS_ENABLED`, `CARD_PAYMENTS_DRY_RUN`, the funding account and the alert addresses) can be written as literal values in the service's WinSW XML instead of Machine-scope variables. Writing `CARD_PAYMENTS_ENABLED` and `CARD_PAYMENTS_DRY_RUN` as literals is safest: left as an unexpanded `%VAR%`, the first leaves the scheduler silently off and the second stops the service from starting.
 
 At most one email goes out per run, listing everything that stopped a payment from being recorded: a YNAB API failure, a malformed statement line, a linked card whose bank connection needs attention in YNAB, a funding account that cannot be found, a likely duplicate payment, or a setting left as an unexpanded `%VAR%` placeholder.
 
