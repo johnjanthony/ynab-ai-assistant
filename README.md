@@ -65,9 +65,10 @@ Set at **System level** (not User level) so the Windows Service can read them. A
 | `CARD_PAYMENTS_ENABLED` | optional | `true` turns on the credit card payment scheduler (off by default) |
 | `CARD_PAYMENTS_DRY_RUN` | optional | Default `true`: the scheduler logs what it would do and writes nothing. `false` lets it write to YNAB |
 | `CARD_PAYMENTS_FUNDING_ACCOUNT` | optional | Name or ID of the account the card autopays come from |
-| `AGENTMAIL_API_KEY` | optional | AgentMail API key for the scheduler's problem emails |
-| `CARD_PAYMENTS_ALERT_FROM` | optional | AgentMail inbox the problem emails are sent from |
-| `CARD_PAYMENTS_ALERT_TO` | optional | Address the problem emails go to |
+| `AGENTMAIL_API_KEY` | optional | AgentMail API key for the scheduler's emails |
+| `CARD_PAYMENTS_ALERT_FROM` | optional | AgentMail inbox the scheduler's emails are sent from |
+| `CARD_PAYMENTS_ALERT_TO` | optional | Address the scheduler's emails go to |
+| `CARD_PAYMENTS_EMAIL_CHANGES` | optional | Default `false`: email only problems. `true` also emails every payment the scheduler creates, updates or deletes |
 
 ---
 
@@ -92,9 +93,9 @@ The scheduler marks its own entries with a memo such as `auto: statement closed 
 
 It runs daily at 06:00 and about 30 seconds after the service starts, and only in the Windows Service (the `http` profile). Any other run of the server, including the `stdio` profile and tests, never starts it. Leave `CARD_PAYMENTS_DRY_RUN` at `true` first and check `HTTP-Server/logs/ynab-ai-server.out.log` for its `[dry run] would ...` lines before letting it write.
 
-The non-secret settings (`CARD_PAYMENTS_ENABLED`, `CARD_PAYMENTS_DRY_RUN`, the funding account and the alert addresses) can be written as literal values in the service's WinSW XML instead of Machine-scope variables. Writing `CARD_PAYMENTS_ENABLED` and `CARD_PAYMENTS_DRY_RUN` as literals is safest: left as an unexpanded `%VAR%`, the first leaves the scheduler silently off and the second stops the service from starting.
+The non-secret settings (`CARD_PAYMENTS_ENABLED`, `CARD_PAYMENTS_DRY_RUN`, `CARD_PAYMENTS_EMAIL_CHANGES`, the funding account and the alert addresses) can be written as literal values in the service's WinSW XML instead of Machine-scope variables. Writing `CARD_PAYMENTS_ENABLED` and `CARD_PAYMENTS_DRY_RUN` as literals is safest: left as an unexpanded `%VAR%`, the first leaves the scheduler silently off and the second stops the service from starting.
 
-At most one email goes out per run, listing everything that stopped a payment from being recorded: a YNAB API failure, a malformed statement line, a linked card whose bank connection needs attention in YNAB, a funding account that cannot be found, a likely duplicate payment, or a setting left as an unexpanded `%VAR%` placeholder.
+At most one email goes out per run, listing everything that stopped a payment from being recorded: a YNAB API failure, a malformed statement line, a linked card whose bank connection needs attention in YNAB, a funding account that cannot be found, a likely duplicate payment, or a setting left as an unexpanded `%VAR%` placeholder. With `CARD_PAYMENTS_EMAIL_CHANGES=true`, the same email also lists every payment the run created, updated or deleted, so any run that changed something sends one. A dry run changes nothing, so it only ever emails problems.
 
 ---
 

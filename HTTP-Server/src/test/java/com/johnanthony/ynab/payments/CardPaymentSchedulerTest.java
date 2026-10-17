@@ -48,7 +48,11 @@ class CardPaymentSchedulerTest {
 	}
 
 	private CardPaymentScheduler scheduler(String fundingAccount, boolean dryRun) {
-		return new CardPaymentScheduler(client, mailer, CLOCK, taskScheduler, "b1", fundingAccount, dryRun);
+		return scheduler(fundingAccount, dryRun, false);
+	}
+
+	private CardPaymentScheduler scheduler(String fundingAccount, boolean dryRun, boolean emailChanges) {
+		return new CardPaymentScheduler(client, mailer, CLOCK, taskScheduler, "b1", fundingAccount, dryRun, emailChanges);
 	}
 
 	private void budgetWith(Account... accounts) {
@@ -187,7 +191,41 @@ class CardPaymentSchedulerTest {
 	}
 
 	@Test
-	@DisplayName("a run with no problems sends no email")
+	@DisplayName("with change emails on, a live run emails what it recorded")
+	void changeEmailListsWhatWasRecorded() {
+		scheduler("Test Checking", false, true).runOnce();
+
+		ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
+		ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+		verify(mailer).send(subject.capture(), body.capture());
+		assertThat(subject.getValue()).isEqualTo("YNAB card payments: 1 change(s)");
+		assertThat(body.getValue()).contains("created Test Card payment of $1,234.56 due 2026-11-11");
+	}
+
+	@Test
+	@DisplayName("a dry run records nothing, so change emails stay silent")
+	void dryRunSendsNoChangeEmail() {
+		scheduler("Test Checking", true, true).runOnce();
+
+		verify(mailer, never()).send(any(), any());
+	}
+
+	@Test
+	@DisplayName("changes and problems from one run share one email, counted in the subject")
+	void changesAndProblemsShareOneEmail() {
+		budgetWith(checking(), card("card-1", "Test Card", false, -1_234_560), card("card-2", "Broken Card", true, -500_000));
+
+		scheduler("Test Checking", false, true).runOnce();
+
+		ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
+		ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+		verify(mailer).send(subject.capture(), body.capture());
+		assertThat(subject.getValue()).isEqualTo("YNAB card payments: 1 change(s), 1 problem(s)");
+		assertThat(body.getValue()).contains("Changes:", "created Test Card payment", "Problems:", "Broken Card");
+	}
+
+	@Test
+	@DisplayName("with change emails off, a run with no problems sends no email")
 	void noProblemsNoEmail() {
 		scheduler("Test Checking", false).runOnce();
 

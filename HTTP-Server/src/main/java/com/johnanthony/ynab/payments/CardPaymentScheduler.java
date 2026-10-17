@@ -60,6 +60,7 @@ public class CardPaymentScheduler {
 	private final String budgetId;
 	private final String fundingAccount;
 	private final boolean dryRun;
+	private final boolean emailChanges;
 	private final PaymentPlanner planner = new PaymentPlanner();
 
 	public CardPaymentScheduler(YnabClient client,
@@ -68,7 +69,8 @@ public class CardPaymentScheduler {
 	                            TaskScheduler taskScheduler,
 	                            @Value("${ynab.default-budget-id:}") String budgetId,
 	                            @Value("${ynab.card-payments.funding-account:}") String fundingAccount,
-	                            @Value("${ynab.card-payments.dry-run:true}") boolean dryRun) {
+	                            @Value("${ynab.card-payments.dry-run:true}") boolean dryRun,
+	                            @Value("${ynab.card-payments.alert.on-changes:false}") boolean emailChanges) {
 		this.client = client;
 		this.mailer = mailer;
 		this.clock = clock;
@@ -76,6 +78,7 @@ public class CardPaymentScheduler {
 		this.budgetId = budgetId;
 		this.fundingAccount = fundingAccount;
 		this.dryRun = dryRun;
+		this.emailChanges = emailChanges;
 	}
 
 	@Scheduled(cron = "${ynab.card-payments.cron:0 0 6 * * *}")
@@ -104,7 +107,7 @@ public class CardPaymentScheduler {
 		RunReport report = new RunReport(List.copyOf(actions), List.copyOf(problems));
 		LOG.info("Card payments{}: {} action(s), {} problem(s)", dryRun ? " [dry run]" : "", actions.size(), problems.size());
 		problems.forEach(p -> LOG.warn("Card payments problem: {}", p));
-		emailProblems(report, mailProblems);
+		emailReport(report, mailProblems);
 		return report;
 	}
 
@@ -180,17 +183,29 @@ public class CardPaymentScheduler {
 		return new SaveScheduledTransaction(card.id(), cycle.due().toString(), amount, funding.transferPayeeId(), PaymentMemo.format(cycle.close(), amount), "never");
 	}
 
-	private void emailProblems(RunReport report, List<String> mailProblems) {
-		if (report.problems().isEmpty()) return;
+	/**
+	 * At most one email per run: its problems, plus, with change emails on, what it recorded. A dry run
+	 * records nothing, so it only ever emails problems.
+	 */
+	private void emailReport(RunReport report, List<String> mailProblems) {
+		List<String> changes = emailChanges && !dryRun ? report.actions() : List.of();
+		List<String> problems = report.problems();
+		if (changes.isEmpty() && problems.isEmpty()) return;
 		if (!mailProblems.isEmpty()) {
-			LOG.error("Card payment problems could not be emailed ({}): {}", String.join("; ", mailProblems), report.problems());
+			LOG.error("Card payment report could not be emailed ({}): changes {}, problems {}", String.join("; ", mailProblems), changes, problems);
 			return;
 		}
-		String subject = (dryRun ? "[dry run] " : "") + "YNAB card payments: " + report.problems().size() + " problem(s)";
+		List<String> counts = new ArrayList<>();
+		if (!changes.isEmpty()) counts.add(changes.size() + " change(s)");
+		if (!problems.isEmpty()) counts.add(problems.size() + " problem(s)");
+		String subject = (dryRun ? "[dry run] " : "") + "YNAB card payments: " + String.join(", ", counts);
+		String body = changes.isEmpty() || problems.isEmpty()
+				? String.join("\n", changes.isEmpty() ? problems : changes)
+				: "Changes:\n" + String.join("\n", changes) + "\n\nProblems:\n" + String.join("\n", problems);
 		try {
-			mailer.send(subject, String.join("\n", report.problems()));
+			mailer.send(subject, body);
 		} catch (Exception e) {
-			LOG.error("Card payment problems could not be emailed ({}): {}", e.getMessage(), report.problems());
+			LOG.error("Card payment report could not be emailed ({}): changes {}, problems {}", e.getMessage(), changes, problems);
 		}
 	}
 
