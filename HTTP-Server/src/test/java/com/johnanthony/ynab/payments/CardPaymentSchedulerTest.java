@@ -3,6 +3,7 @@ package com.johnanthony.ynab.payments;
 import com.johnanthony.ynab.client.YnabClient;
 import com.johnanthony.ynab.client.YnabError;
 import com.johnanthony.ynab.client.YnabModels.Account;
+import com.johnanthony.ynab.client.YnabModels.Budget;
 import com.johnanthony.ynab.client.YnabModels.SaveScheduledTransaction;
 import com.johnanthony.ynab.client.YnabModels.ScheduledTransaction;
 import com.johnanthony.ynab.payments.AlertMailer.AlertMailException;
@@ -52,7 +53,7 @@ class CardPaymentSchedulerTest {
 	}
 
 	private CardPaymentScheduler scheduler(String fundingAccount, boolean dryRun, boolean emailChanges) {
-		return new CardPaymentScheduler(client, mailer, CLOCK, taskScheduler, "b1", fundingAccount, dryRun, emailChanges);
+		return new CardPaymentScheduler(client, mailer, CLOCK, taskScheduler, "b1=" + fundingAccount, dryRun, emailChanges);
 	}
 
 	private void budgetWith(Account... accounts) {
@@ -67,6 +68,7 @@ class CardPaymentSchedulerTest {
 
 	@BeforeEach
 	void setUp() {
+		when(client.getBudgets()).thenReturn(List.of(new Budget("b1", "Test Budget", null, null), new Budget("b2", "Other Budget", null, null)));
 		budgetWith(checking(), card("card-1", "Test Card", false, -1_234_560));
 		when(client.getScheduledTransactions("b1")).thenReturn(List.of());
 		when(client.getAccountTransactions(eq("b1"), anyString(), anyString())).thenReturn(List.of());
@@ -241,6 +243,70 @@ class CardPaymentSchedulerTest {
 
 		assertThat(report.problems()).contains("ynab.card-payments.alert.to is not set");
 		verify(mailer, never()).send(any(), any());
+	}
+
+	private void secondBudgetWith(Account... accounts) {
+		when(client.getAccounts("b2")).thenReturn(List.of(accounts));
+		when(client.getScheduledTransactions("b2")).thenReturn(List.of());
+		when(client.getAccountTransactions(eq("b2"), anyString(), anyString())).thenReturn(List.of());
+	}
+
+	private static Account otherChecking() {
+		return new Account("chk-2", "Other Checking", "checking", true, false, false, 5_000_000L, 5_000_000L, 0L, null, "payee-chk-2", true, false);
+	}
+
+	private CardPaymentScheduler twoBudgetScheduler(String budgets) {
+		return new CardPaymentScheduler(client, mailer, CLOCK, taskScheduler, budgets, false, false);
+	}
+
+	@Test
+	@DisplayName("each listed budget pays its cards from its own funding account, and its lines carry the budget's name")
+	void eachBudgetUsesItsOwnFundingAccount() {
+		secondBudgetWith(otherChecking(), card("card-2", "Other Card", false, -500_000));
+
+		RunReport report = twoBudgetScheduler("b1=Test Checking; b2=Other Checking").runOnce();
+
+		verify(client).createScheduledTransaction("b1", new SaveScheduledTransaction(
+				"card-1", "2026-11-11", 1_234_560L, "payee-chk", "auto: statement closed 2026-10-16 ($1,234.56)", "never"));
+		verify(client).createScheduledTransaction("b2", new SaveScheduledTransaction(
+				"card-2", "2026-11-11", 500_000L, "payee-chk-2", "auto: statement closed 2026-10-16 ($500.00)", "never"));
+		assertThat(report.actions()).containsExactly(
+				"Test Budget: created Test Card payment of $1,234.56 due 2026-11-11 (statement closed 2026-10-16)",
+				"Other Budget: created Other Card payment of $500.00 due 2026-11-11 (statement closed 2026-10-16)");
+	}
+
+	@Test
+	@DisplayName("one budget failing does not stop the next, and its failure is emailed under its name")
+	void oneBudgetFailingDoesNotStopTheNext() {
+		when(client.getAccounts("b1")).thenThrow(new YnabError.UpstreamError("boom"));
+		secondBudgetWith(otherChecking(), card("card-2", "Other Card", false, -500_000));
+
+		RunReport report = twoBudgetScheduler("b1=Test Checking;b2=Other Checking").runOnce();
+
+		verify(client).createScheduledTransaction(eq("b2"), any(SaveScheduledTransaction.class));
+		assertThat(report.problems()).singleElement().asString().startsWith("Test Budget: ").contains("boom");
+		assertThat(emailBody()).contains("Test Budget: ").contains("boom");
+	}
+
+	@Test
+	@DisplayName("a budget ID the token cannot see is a problem, and the listed budgets it can see still run")
+	void unknownBudgetIsAProblem() {
+		RunReport report = twoBudgetScheduler("nope=Test Checking;b1=Test Checking").runOnce();
+
+		verify(client, never()).getAccounts("nope");
+		verify(client).createScheduledTransaction(eq("b1"), any(SaveScheduledTransaction.class));
+		assertThat(report.problems()).singleElement().asString().startsWith("nope: ").contains("not a budget the YNAB token can see");
+	}
+
+	@Test
+	@DisplayName("when the budget list cannot be read, budget IDs stand in for names and the budgets still run")
+	void unreadableBudgetListFallsBackToIds() {
+		when(client.getBudgets()).thenThrow(new YnabError.UpstreamError("budgets down"));
+
+		RunReport report = scheduler("Test Checking", false).runOnce();
+
+		verify(client).createScheduledTransaction(eq("b1"), any(SaveScheduledTransaction.class));
+		assertThat(report.actions()).singleElement().asString().startsWith("b1: created Test Card payment");
 	}
 
 	@Test

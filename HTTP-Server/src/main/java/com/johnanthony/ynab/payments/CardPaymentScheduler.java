@@ -2,6 +2,7 @@ package com.johnanthony.ynab.payments;
 
 import com.johnanthony.ynab.client.YnabClient;
 import com.johnanthony.ynab.client.YnabModels.Account;
+import com.johnanthony.ynab.client.YnabModels.Budget;
 import com.johnanthony.ynab.client.YnabModels.SaveScheduledTransaction;
 import com.johnanthony.ynab.client.YnabModels.ScheduledTransaction;
 import com.johnanthony.ynab.client.YnabModels.Transaction;
@@ -11,6 +12,7 @@ import com.johnanthony.ynab.payments.CardDecision.Ignore;
 import com.johnanthony.ynab.payments.CardDecision.Leave;
 import com.johnanthony.ynab.payments.CardDecision.Problem;
 import com.johnanthony.ynab.payments.CardDecision.Update;
+import com.johnanthony.ynab.payments.PaymentBudgets.PaymentBudget;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,8 +28,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
+import java.util.stream.Collectors;
 
 import static java.lang.Boolean.TRUE;
 
@@ -36,6 +39,10 @@ import static java.lang.Boolean.TRUE;
  * scheduled transfer from the funding account, dated the due date, kept in sync with the card's cleared
  * balance until then. {@link PaymentPlanner} decides; this class reads YNAB, applies the decisions, and
  * emails John once per run when anything stopped a payment from being recorded.
+ *
+ * <p>It works on every budget listed in {@code ynab.card-payments.budgets} (see {@link PaymentBudgets}),
+ * each paying its cards from its own funding account. Budgets are independent: a failure in one is
+ * reported and the others still run. Every action and problem line starts with its budget's name.
  *
  * <p>Runs daily and once shortly after startup, so days missed while the PC was off are caught up. It
  * keeps no state: every run re-reads YNAB, and the memo on its own entries is how it finds them again.
@@ -57,8 +64,7 @@ public class CardPaymentScheduler {
 	private final AlertMailer mailer;
 	private final Clock clock;
 	private final TaskScheduler taskScheduler;
-	private final String budgetId;
-	private final String fundingAccount;
+	private final String budgets;
 	private final boolean dryRun;
 	private final boolean emailChanges;
 	private final PaymentPlanner planner = new PaymentPlanner();
@@ -67,16 +73,14 @@ public class CardPaymentScheduler {
 	                            AlertMailer mailer,
 	                            Clock clock,
 	                            TaskScheduler taskScheduler,
-	                            @Value("${ynab.default-budget-id:}") String budgetId,
-	                            @Value("${ynab.card-payments.funding-account:}") String fundingAccount,
+	                            @Value("${ynab.card-payments.budgets:}") String budgets,
 	                            @Value("${ynab.card-payments.dry-run:true}") boolean dryRun,
 	                            @Value("${ynab.card-payments.alert.on-changes:false}") boolean emailChanges) {
 		this.client = client;
 		this.mailer = mailer;
 		this.clock = clock;
 		this.taskScheduler = taskScheduler;
-		this.budgetId = budgetId;
-		this.fundingAccount = fundingAccount;
+		this.budgets = budgets;
 		this.dryRun = dryRun;
 		this.emailChanges = emailChanges;
 	}
@@ -98,27 +102,57 @@ public class CardPaymentScheduler {
 		List<String> mailProblems = mailer.configurationProblems();
 		problems.addAll(mailProblems);
 
-		try {
-			syncCards(actions, problems);
-		} catch (Exception e) {
-			problems.add("YNAB card payment run failed: " + e.getMessage());
-		}
+		syncBudgets(actions, problems);
 
 		RunReport report = new RunReport(List.copyOf(actions), List.copyOf(problems));
+		actions.forEach(a -> LOG.info("Card payments: {}", a));
 		LOG.info("Card payments{}: {} action(s), {} problem(s)", dryRun ? " [dry run]" : "", actions.size(), problems.size());
 		problems.forEach(p -> LOG.warn("Card payments problem: {}", p));
 		emailReport(report, mailProblems);
 		return report;
 	}
 
-	private void syncCards(List<String> actions, List<String> problems) {
-		List<String> settingProblems = Stream.of(
-						EnvValues.problem("ynab.default-budget-id", budgetId),
-						EnvValues.problem("ynab.card-payments.funding-account", fundingAccount))
-				.flatMap(Optional::stream)
-				.toList();
-		if (!settingProblems.isEmpty()) {
-			problems.addAll(settingProblems);
+	private void syncBudgets(List<String> actions, List<String> problems) {
+		PaymentBudgets parsed = PaymentBudgets.parse(budgets);
+		problems.addAll(parsed.problems());
+		if (parsed.budgets().isEmpty()) return;
+
+		Optional<Map<String, String>> names = budgetNames();
+		for (PaymentBudget budget : parsed.budgets()) {
+			if (names.isPresent() && !names.get().containsKey(budget.budgetId())) {
+				problems.add(budget.budgetId() + ": not a budget the YNAB token can see, so its cards were skipped");
+				continue;
+			}
+			String label = names.map(n -> n.get(budget.budgetId())).orElse(budget.budgetId());
+			List<String> budgetActions = new ArrayList<>();
+			List<String> budgetProblems = new ArrayList<>();
+			try {
+				syncCards(budget.budgetId(), budget.fundingAccount(), budgetActions, budgetProblems);
+			} catch (Exception e) {
+				budgetProblems.add("YNAB card payment run failed: " + e.getMessage());
+			}
+			budgetActions.forEach(a -> actions.add(label + ": " + a));
+			budgetProblems.forEach(p -> problems.add(label + ": " + p));
+		}
+	}
+
+	/**
+	 * Budget names by ID, to label each budget's lines and catch an ID the token cannot see. Empty when
+	 * the list cannot be read: the IDs then stand in for names, and each budget's own reads report the failure.
+	 */
+	private Optional<Map<String, String>> budgetNames() {
+		try {
+			return Optional.of(client.getBudgets().stream().collect(Collectors.toMap(Budget::id, Budget::name, (a, b) -> a)));
+		} catch (Exception e) {
+			LOG.warn("Card payments: could not read the budget list, so budget IDs stand in for names: {}", e.getMessage());
+			return Optional.empty();
+		}
+	}
+
+	private void syncCards(String budgetId, String fundingAccount, List<String> actions, List<String> problems) {
+		Optional<String> fundingProblem = EnvValues.problem("the funding account", fundingAccount);
+		if (fundingProblem.isPresent()) {
+			problems.add(fundingProblem.get());
 			return;
 		}
 
@@ -143,14 +177,14 @@ public class CardPaymentScheduler {
 			if (!isOpen(card) || !"creditCard".equals(card.type())) continue;
 			try {
 				List<Transaction> transactions = client.getAccountTransactions(budgetId, card.id(), today.minusDays(HISTORY_DAYS).toString());
-				apply(card, funding.get(), planner.plan(card, today, transactions, scheduled), actions, problems);
+				apply(budgetId, card, funding.get(), planner.plan(card, today, transactions, scheduled), actions, problems);
 			} catch (Exception e) {
 				problems.add(card.name() + ": " + e.getMessage());
 			}
 		}
 	}
 
-	private void apply(Account card, Account funding, CardDecision decision, List<String> actions, List<String> problems) {
+	private void apply(String budgetId, Account card, Account funding, CardDecision decision, List<String> actions, List<String> problems) {
 		switch (decision) {
 			case Create c -> {
 				if (!dryRun) client.createScheduledTransaction(budgetId, payment(card, funding, c.cycle(), c.amount()));
@@ -173,9 +207,7 @@ public class CardPaymentScheduler {
 	}
 
 	private void record(String verb, String pastTense, String what, List<String> actions) {
-		String line = dryRun ? "[dry run] would " + verb + " " + what : pastTense + " " + what;
-		actions.add(line);
-		LOG.info("Card payments: {}", line);
+		actions.add(dryRun ? "[dry run] would " + verb + " " + what : pastTense + " " + what);
 	}
 
 	/** A one-time transfer into the card from the funding account, the shape YNAB's "Record Payment" makes. */
